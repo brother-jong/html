@@ -70,10 +70,12 @@
   </div>
 
   <div class="card">
-    <div class="label">내 돈 (전부 합쳐서)</div>
+    <div class="label" id="totalLabel">내 돈 (전부 합쳐서)</div>
     <div class="big" id="total">-</div>
     <div class="label" id="cashInfo">현금 -</div>
     <div id="positions" style="margin-top:10px;font-size:15px;line-height:1.7"></div>
+    <div class="label" id="balanceNote" style="margin-top:8px;line-height:1.6"></div>
+    <button class="smallbtn" id="balanceRefreshBtn" style="display:none">🔄 실제 잔고 다시 조회</button>
   </div>
 
   <div class="row">
@@ -138,6 +140,7 @@
       <label>프로그램 버전: <span id="appVersion">-</span></label>
       <button class="smallbtn" id="updateCheckBtn">🔄 업데이트 확인</button>
       <div id="updateStatus" style="margin-top:8px;font-size:15px"></div>
+      <button class="smallbtn" id="quitBtn">⏻ 프로그램 완전히 종료</button>
     </details>
   </div>
 
@@ -157,7 +160,9 @@
     한국 ETF는 1주 단위로만 살 수 있어서, 1주 가격이 비싼 ETF는 살 수 없으면 다음 순위로 넘어가요.<br>
     리밸런싱할 때 장이 닫혀 있으면 <b>대기</b>에 넣어두고 개장하면 자동으로 실행해요.
     공휴일에는 장이 쉬는데 프로그램은 요일·시간만 봐요. 그날은 주문이 실패하고 기록에 남아요.<br>
-    창을 닫으면 멈춰요. 다시 열면 이어서 해요 (기록은 이 브라우저에 저장돼요).
+    창을 닫으면 멈춰요. 다시 열면 이어서 해요 (설정·기록은 이 프로그램 창에 저장돼요).
+    실거래로 연결하면 <b>"내 돈"에 토스 계좌 실제 잔고</b>(주식 평가금액·현금·보유 종목)가 보여요.
+    조회에 실패하면 실패했다고 표시하고 가짜 숫자는 보여주지 않아요.
   </div>
 </div>
 
@@ -166,7 +171,7 @@
 const $ = id => document.getElementById(id);
 const won = n => Math.round(n).toLocaleString("ko-KR") + "원";
 const signed = n => (n >= 0 ? "+" : "-") + won(Math.abs(n));
-const APP_VERSION = "2026.12.22.2";
+const APP_VERSION = "2026.12.23.1";
 
 const KR_NAMES = { "069500":"KODEX 200", "360750":"TIGER 미국S&P500",
   "379800":"KODEX 미국S&P500TR", "229200":"KODEX 코스닥150" };
@@ -244,6 +249,90 @@ function logMsg(msg) {
   save(); renderLog();
 }
 function renderLog() { $("log").textContent = curState().log.join("\n") || "아직 기록이 없어요."; }
+
+// ---------- 실거래 실제 잔고 ----------
+// 실거래 연결 시 "내 돈"은 프로그램 예산 숫자가 아니라 토스 계좌를 조회한 실제 값이에요.
+// 조회에 실패하면 실패했다고 표시하고, 가짜 숫자를 보여주지 않아요.
+let liveBalance = null;       // { ok, account, holdings, buyingPowerKrw, buyingPowerUsd, fetchedAt, error }
+let liveBalanceBusy = false, liveBalanceAt = 0;
+const escHtml = s => String(s ?? "").replace(/[&<>"']/g, c =>
+  ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const numOrNull = v => { const n = Number(v); return v == null || v === "" || !isFinite(n) ? null : n; };
+async function fetchLiveBalance(force) {
+  if (mode !== "live" || !liveConnected || liveBalanceBusy) return;
+  if (!force && Date.now() - liveBalanceAt < 50000) return;   // 1분 확인 때만 갱신 (호출 한도 보호)
+  liveBalanceBusy = true;
+  try {
+    const r = await fetch("/api/live/balance");
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ok) throw new Error(data.error || ("HTTP " + r.status));
+    liveBalance = data; liveBalanceAt = Date.now();
+  } catch(e) {
+    liveBalance = { ok: false, error: e.message }; liveBalanceAt = Date.now();
+  } finally { liveBalanceBusy = false; render(); }
+}
+// 실제 잔고를 카드에 그려요. 성공했을 때만 숫자를 보여줘요.
+function renderLiveBalance() {
+  $("totalLabel").textContent = "내 돈 (토스 계좌 실제 잔고)";
+  $("balanceRefreshBtn").style.display = "block";
+  if (!liveConnected) {
+    $("total").textContent = "-";
+    $("cashInfo").textContent = "토스증권 연결 확인을 하면 실제 잔고가 보여요.";
+    $("positions").textContent = "";
+    $("balanceNote").textContent = "";
+    return;
+  }
+  if (!liveBalance) {
+    $("total").textContent = "-";
+    $("cashInfo").textContent = "실제 잔고 조회 중...";
+    $("positions").textContent = "";
+    $("balanceNote").textContent = "";
+    return;
+  }
+  if (!liveBalance.ok) {
+    $("total").textContent = "-";
+    $("cashInfo").textContent = "❌ 실제 잔고 조회 실패: " + (liveBalance.error || "알 수 없는 오류");
+    $("positions").textContent = "";
+    $("balanceNote").textContent = "조회에 실패해서 숫자를 보여주지 않아요. 연결 상태를 확인하고 다시 조회해 주세요.";
+    return;
+  }
+  const h = liveBalance.holdings || {};
+  const mvKrw = numOrNull(h.marketValue && h.marketValue.amount && h.marketValue.amount.krw);
+  const mvUsd = numOrNull(h.marketValue && h.marketValue.amount && h.marketValue.amount.usd);
+  const bpKrw = numOrNull(liveBalance.buyingPowerKrw);
+  const bpUsd = numOrNull(liveBalance.buyingPowerUsd);
+  // 주식 평가금액만 원화로 환산해 크게 보여줘요. 현금은 원화/달러 매수 가능 금액이
+  // 서로 겹칠 수 있어 합산하지 않고 따로 보여줘요 (부풀린 합계 방지).
+  const stockWon = (mvKrw ?? 0) + (mvUsd ?? 0) * cfg.rate;
+  $("total").textContent = won(stockWon);
+  const cashParts = [];
+  cashParts.push("현금(국내 매수 가능) " + (bpKrw == null ? "조회 실패" : won(bpKrw)));
+  cashParts.push("현금(미국 매수 가능) " + (bpUsd == null ? "조회 실패" :
+    "$" + bpUsd.toLocaleString("en-US", { maximumFractionDigits: 2 })));
+  $("cashInfo").textContent = "주식 평가금액 합계예요 · " + cashParts.join(" · ");
+  const items = Array.isArray(h.items) ? h.items : [];
+  $("positions").innerHTML = items.length ? items.map(it => {
+    const qty = numOrNull(it.quantity), last = numOrNull(it.lastPrice), avg = numOrNull(it.averagePurchasePrice);
+    const mv = numOrNull(it.marketValue && it.marketValue.amount);
+    const pl = numOrNull(it.profitLoss && it.profitLoss.amount);
+    const rate = numOrNull(it.profitLoss && it.profitLoss.rate);
+    const cur = it.currency === "USD" ? "$" : "원";
+    const fmt = v => v == null ? "-" : (cur === "$"
+      ? "$" + v.toLocaleString("en-US", { maximumFractionDigits: 2 })
+      : won(v));
+    return "📌 " + escHtml(it.name || it.symbol) + "(" + escHtml(it.symbol) + ") " +
+      (qty == null ? "-" : qty.toLocaleString("ko-KR", { maximumFractionDigits: 6 })) + "주" +
+      " · 평가금액 " + fmt(mv) +
+      " · 평균단가 " + fmt(avg) + " · 현재가 " + fmt(last) +
+      (pl == null ? "" : " · 손익 " + (pl >= 0 ? "+" : "-") + fmt(Math.abs(pl)) +
+        (rate == null ? "" : " (" + (rate >= 0 ? "+" : "") + (rate * 100).toFixed(1) + "%)"));
+  }).join("<br>") : "보유 종목 없음 (실제 계좌 기준)";
+  const when = liveBalance.fetchedAt ? new Date(liveBalance.fetchedAt).toLocaleTimeString("ko-KR") : "";
+  $("balanceNote").textContent =
+    "토스 계좌" + (liveBalance.account ? " " + liveBalance.account : "") + "를 조회한 실제 값이에요" +
+    (when ? " (" + when + " 조회)" : "") +
+    ". 달러 금액은 설정 환율 " + cfg.rate.toLocaleString("ko-KR") + "원으로 환산했어요. 정확한 총자산은 토스 앱에서 확인하세요.";
+}
 
 // ---------- 디스코드 알림 ----------
 // 실제 행동·결정이 있을 때만 한 줄로 보내요. 1분마다 확인하는 건 알리지 않아요.
@@ -809,11 +898,18 @@ function renderScan(scan, statusOrOpen) {
 function render() {
   const st = curState();
   const total = totalWon();
-  $("total").textContent = won(total);
-  $("cashInfo").textContent = "현금 " + won(st.cash) +
-    (st.positions.length ? " · 주식 " + won(total - st.cash) : "");
+  if (mode === "live") {
+    renderLiveBalance();   // 실거래: 실제 계좌 잔고만 보여줘요 (예산 숫자 아님)
+  } else {
+    $("totalLabel").textContent = "내 돈 (전부 합쳐서)";
+    $("balanceRefreshBtn").style.display = "none";
+    $("balanceNote").textContent = "";
+    $("total").textContent = won(total);
+    $("cashInfo").textContent = "현금 " + won(st.cash) +
+      (st.positions.length ? " · 주식 " + won(total - st.cash) : "");
+  }
   const mStatus = marketStatus();
-  $("positions").innerHTML = st.positions.length ? st.positions.map(p => {
+  if (mode !== "live") $("positions").innerHTML = st.positions.length ? st.positions.map(p => {
     const price = lastPrices[p.market + ":" + p.symbol] ?? p.buyPrice;
     const change = (price / p.buyPrice - 1) * 100;
     const open = isMarketOpen(mStatus, p.market);
@@ -868,6 +964,7 @@ async function checkOnce() {
       $("status").textContent = parts.join(" · ") + ". 1분마다 확인해요.";
     }
     save(); render();
+    if (mode === "live" && liveConnected) fetchLiveBalance(false);   // 실제 잔고도 1분마다 갱신
   } catch(e) {
     $("status").textContent = "시세를 못 가져왔어요. 인터넷 연결을 확인해주세요. (" + e.message + ")";
     if (timer) notifyError("시세를 못 가져왔어요. 인터넷 연결을 확인해주세요. (" + e.message + ")");
@@ -923,7 +1020,9 @@ function setMode(next) {
     : "모의거래예요. 가짜 돈으로 연습합니다. 실제 주문은 나가지 않아요.";
   $("status").textContent = mode === "live" ? "실거래 모드예요. 연결 확인 후 시작하세요." : "모의거래 모드예요.";
   render();
+  if (mode === "live" && liveConnected) fetchLiveBalance(true);
 }
+$("balanceRefreshBtn").onclick = () => { liveBalance = null; render(); fetchLiveBalance(true); };
 $("paperModeBtn").onclick = () => setMode("paper");
 $("liveModeBtn").onclick = () => setMode("live");
 $("liveConnectBtn").onclick = async () => {
@@ -944,9 +1043,11 @@ $("liveConnectBtn").onclick = async () => {
       ". 이제 시작 버튼을 누르면 실거래가 시작돼요.";
     logMsg("토스증권 연결 확인 완료 (계좌 " + (data.account || "") + ")");
     notifyDiscord("✅ 토스증권 연결 확인 완료 (계좌 " + (data.account || "") + ")");
+    liveBalance = null; fetchLiveBalance(true);   // 연결되면 실제 잔고 바로 조회
   } catch(e) {
-    liveConnected = false;
+    liveConnected = false; liveBalance = null;
     $("liveConnStatus").textContent = "❌ 연결 실패: " + e.message;
+    render();
     notifyError("토스증권 연결 실패: " + e.message);
   }
 };
@@ -1195,6 +1296,11 @@ async function checkUpdate(manual) {
   }
 }
 $("updateCheckBtn").onclick = () => checkUpdate(true);
+$("quitBtn").onclick = async () => {
+  if (!confirm("프로그램을 완전히 종료할까요? 거래 확인도 멈춰요.")) return;
+  try { await fetch("/api/quit", { method: "POST" }); } catch(e) {}
+  document.body.innerHTML = "<div style='text-align:center;padding:60px 20px;font-size:20px'>종료했어요. 창을 닫아 주세요.</div>";
+};
 
 // ---------- 설정 ----------
 function fillCfgInputs() {
