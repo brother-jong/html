@@ -1,6 +1,1 @@
-{
-  "version": "2026.12.23.5",
-  "notes": "판단 주기를 1분에서 월 1회 리밸런싱으로 되돌렸어요. 달이 바뀌면 다시 순위를 매겨 갈아타고, 그 사이에는 보유/현금을 유지해요. 잔고 크게 표시와 시장 뉴스는 그대로예요.",
-  "htmlUrl": "https://raw.githubusercontent.com/brother-jong/html/main/stock-bot/app.html",
-  "htmlSha256": "7580af862b833dac795a8fb00838071148953c12e8af10ae225286d41e01f0bf"
-}
+{"htmlSha256":"cc403189e920357657fde20d4329f866f0cb73e59d924394eea43594afc79f49","htmlUrl":"https://raw.githubusercontent.com/brother-jong/html/main/stock-bot/app.html","notes":"업데이트 확인이 캐시 때문에 옛 버전을 최신으로 잘못 보던 문제를 고쳤어요. 월 1회 리밸런싱, 잔고 크게 표시, 시장 뉴스는 그대로예요.","version":"2026.12.23.6"}
