@@ -34,6 +34,11 @@
   .pending { background:#fff8e1; font-weight:bold; }
   .marketOpen { color:#2e7d32; font-weight:bold; }
   .marketClosed { color:#888; font-weight:bold; }
+  .balanceGrid { display:flex; gap:10px; margin-top:14px; }
+  .balanceBox { flex:1; background:#f4f6f8; border-radius:12px; padding:12px 6px; text-align:center; }
+  .balanceBox .bLabel { color:#666; font-size:14px; margin-bottom:4px; }
+  .balanceBox .bValue { font-size:24px; font-weight:bold; word-break:break-all; }
+  .balanceBox .bSub { color:#888; font-size:13px; margin-top:2px; }
 </style>
 </head>
 <body>
@@ -72,7 +77,12 @@
   <div class="card">
     <div class="label" id="totalLabel">내 돈 (전부 합쳐서)</div>
     <div class="big" id="total">-</div>
-    <div class="label" id="cashInfo">현금 -</div>
+    <div class="balanceGrid" id="balanceGrid" style="display:none">
+      <div class="balanceBox"><div class="bLabel">📊 주식 평가금액</div><div class="bValue" id="balStock">-</div><div class="bSub" id="balStockSub"></div></div>
+      <div class="balanceBox"><div class="bLabel">💵 원화 현금</div><div class="bValue" id="balKrw">-</div><div class="bSub">국내 매수 가능</div></div>
+      <div class="balanceBox"><div class="bLabel">💲 달러 현금</div><div class="bValue" id="balUsd">-</div><div class="bSub" id="balUsdSub">미국 매수 가능</div></div>
+    </div>
+    <div class="label" id="cashInfo" style="margin-top:10px;font-size:16px;color:#444">현금 -</div>
     <div id="positions" style="margin-top:10px;font-size:15px;line-height:1.7"></div>
     <div class="label" id="balanceNote" style="margin-top:8px;line-height:1.6"></div>
     <button class="smallbtn" id="balanceRefreshBtn" style="display:none">🔄 실제 잔고 다시 조회</button>
@@ -273,9 +283,11 @@ async function fetchLiveBalance(force) {
 }
 // 실제 잔고를 카드에 그려요. 성공했을 때만 숫자를 보여줘요.
 function renderLiveBalance() {
-  $("totalLabel").textContent = "내 돈 (토스 계좌 실제 잔고)";
+  $("totalLabel").textContent = "내 돈 총자산 (주식 + 현금, 토스 계좌 실제 잔고)";
   $("balanceRefreshBtn").style.display = "block";
+  const hideGrid = () => { $("balanceGrid").style.display = "none"; };
   if (!liveConnected) {
+    hideGrid();
     $("total").textContent = "-";
     $("cashInfo").textContent = "토스증권 연결 확인을 하면 실제 잔고가 보여요.";
     $("positions").textContent = "";
@@ -283,6 +295,7 @@ function renderLiveBalance() {
     return;
   }
   if (!liveBalance) {
+    hideGrid();
     $("total").textContent = "-";
     $("cashInfo").textContent = "실제 잔고 조회 중...";
     $("positions").textContent = "";
@@ -290,6 +303,7 @@ function renderLiveBalance() {
     return;
   }
   if (!liveBalance.ok) {
+    hideGrid();
     $("total").textContent = "-";
     $("cashInfo").textContent = "❌ 실제 잔고 조회 실패: " + (liveBalance.error || "알 수 없는 오류");
     $("positions").textContent = "";
@@ -301,15 +315,31 @@ function renderLiveBalance() {
   const mvUsd = numOrNull(h.marketValue && h.marketValue.amount && h.marketValue.amount.usd);
   const bpKrw = numOrNull(liveBalance.buyingPowerKrw);
   const bpUsd = numOrNull(liveBalance.buyingPowerUsd);
-  // 주식 평가금액만 원화로 환산해 크게 보여줘요. 현금은 원화/달러 매수 가능 금액이
-  // 서로 겹칠 수 있어 합산하지 않고 따로 보여줘요 (부풀린 합계 방지).
+  // 총자산 = 주식 평가금액(원화 환산) + 원화 현금 + 달러 현금(원화 환산).
+  // 원화/달러 매수 가능 금액은 통화별로 따로 있는 예수금이라 서로 겹치지 않아요.
+  // (미국 주문은 자동환전이 없어 달러 잔액을 따로 봐요.)
+  // 현금 조회가 실패한 통화는 총자산에서 빠지므로, 그 사실을 같이 표시해요.
   const stockWon = (mvKrw ?? 0) + (mvUsd ?? 0) * cfg.rate;
-  $("total").textContent = won(stockWon);
-  const cashParts = [];
-  cashParts.push("현금(국내 매수 가능) " + (bpKrw == null ? "조회 실패" : won(bpKrw)));
-  cashParts.push("현금(미국 매수 가능) " + (bpUsd == null ? "조회 실패" :
-    "$" + bpUsd.toLocaleString("en-US", { maximumFractionDigits: 2 })));
-  $("cashInfo").textContent = "주식 평가금액 합계예요 · " + cashParts.join(" · ");
+  const cashWon = (bpKrw ?? 0) + (bpUsd ?? 0) * cfg.rate;
+  const cashMissing = bpKrw == null || bpUsd == null;
+  $("total").textContent = won(stockWon + cashWon) + (cashMissing ? " (일부 조회 실패)" : "");
+  $("balanceGrid").style.display = "flex";
+  $("balStock").textContent = won(stockWon);
+  $("balStockSub").textContent =
+    (mvKrw ? "국내 " + won(mvKrw) : "") +
+    (mvKrw && mvUsd ? " · " : "") +
+    (mvUsd ? "미국 $" + mvUsd.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "");
+  $("balKrw").textContent = bpKrw == null ? "조회 실패" : won(bpKrw);
+  $("balUsd").textContent = bpUsd == null ? "조회 실패" :
+    "$" + bpUsd.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  $("balUsdSub").textContent = bpUsd == null ? "미국 매수 가능" :
+    "미국 매수 가능 · 약 " + won(bpUsd * cfg.rate);
+  const cashErr = [liveBalance.buyingPowerKrwError, liveBalance.buyingPowerUsdError]
+    .filter(Boolean).join(" / ");
+  $("cashInfo").textContent = cashMissing
+    ? "⚠️ 현금 조회에 실패한 통화가 있어 총자산이 실제보다 적게 보여요." +
+      (cashErr ? " (" + cashErr + ")" : "") + " 다시 조회해 주세요."
+    : "주식 " + won(stockWon) + " + 현금 " + won(cashWon) + " = 총자산이에요.";
   const items = Array.isArray(h.items) ? h.items : [];
   $("positions").innerHTML = items.length ? items.map(it => {
     const qty = numOrNull(it.quantity), last = numOrNull(it.lastPrice), avg = numOrNull(it.averagePurchasePrice);
@@ -902,6 +932,7 @@ function render() {
     renderLiveBalance();   // 실거래: 실제 계좌 잔고만 보여줘요 (예산 숫자 아님)
   } else {
     $("totalLabel").textContent = "내 돈 (전부 합쳐서)";
+    $("balanceGrid").style.display = "none";
     $("balanceRefreshBtn").style.display = "none";
     $("balanceNote").textContent = "";
     $("total").textContent = won(total);

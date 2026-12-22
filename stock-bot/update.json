@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.23.1",
-  "notes": "프로그램 창(브라우저 아님) + 실거래 실제 잔고 표시. exe 자체를 새 파일로 바꿔야 창이 떠요.",
+  "version": "2026.12.23.2",
+  "notes": "실제 잔고 표시 개선: 총자산(주식+현금)을 크게, 주식·원화 현금·달러 현금을 큰 박스로 보여줘요. 현금 조회 실패 시 이유도 표시해요.",
   "htmlUrl": "https://raw.githubusercontent.com/brother-jong/html/main/stock-bot/app.html",
-  "htmlSha256": "0d33f8ede331f90e372a5316147712770152036d467a9dea47b053035b350d88"
+  "htmlSha256": "794c8e36b17006988afdda2b7058dd76695ed5eff84013c50f52129f3f71124e"
 }
