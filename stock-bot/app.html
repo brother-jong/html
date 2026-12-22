@@ -100,6 +100,14 @@
     <div class="label" style="text-align:left;margin-top:8px" id="scanNote"></div>
   </div>
 
+  <div class="card">
+    <div class="label" style="text-align:left;font-weight:bold;color:#444">📰 시장 뉴스 (실시간 헤드라인)</div>
+    <div id="newsDirection" style="margin-top:8px;font-size:17px;font-weight:bold;line-height:1.6">뉴스 가져오는 중...</div>
+    <div id="newsList" style="margin-top:8px;font-size:15px;line-height:1.8"></div>
+    <div class="label" style="text-align:left;margin-top:8px">뉴스는 참고용이에요. 매매는 듀얼 모멘텀 규칙대로만 해요. 뉴스로 매매 판단을 바꾸지 않아요.</div>
+    <button class="smallbtn" id="newsRefreshBtn">🔄 뉴스 다시 가져오기</button>
+  </div>
+
   <div class="card"><div class="label">지금 상태</div><div id="status">아직 시작 안 했어요</div></div>
 
   <button id="startBtn">▶ 시작하기</button>
@@ -362,6 +370,57 @@ function renderLiveBalance() {
     "토스 계좌" + (liveBalance.account ? " " + liveBalance.account : "") + "를 조회한 실제 값이에요" +
     (when ? " (" + when + " 조회)" : "") +
     ". 달러 금액은 설정 환율 " + cfg.rate.toLocaleString("ko-KR") + "원으로 환산했어요. 정확한 총자산은 토스 앱에서 확인하세요.";
+}
+
+// ---------- 시장 뉴스 (참고 표시만, 매매 판단에는 안 써요) ----------
+// 헤드라인 키워드로 분위기만 간단히 알려줘요. 실제 매매는 듀얼 모멘텀 규칙이 결정해요.
+const NEWS_POS = ["상승", "호실적", "금리 인하", "인하", "완화", "회복", "사상 최고", "강세",
+  "반등", "흑자", "성장", "돌파", "호재", "급등", "신고가"];
+const NEWS_NEG = ["하락", "금리 인상", "인상", "전쟁", "침공", "위기", "침체", "폭락", "약세",
+  "적자", "긴축", "관세", "제재", "파산", "급락", "악재", "불안", "충격"];
+function newsDirection(items) {
+  let pos = 0, neg = 0;
+  const posHits = [], negHits = [];
+  for (const it of items) {
+    const t = it.title || "";
+    const p = NEWS_POS.filter(k => t.includes(k));
+    const n = NEWS_NEG.filter(k => t.includes(k));
+    if (p.length) { pos++; posHits.push(...p); }
+    if (n.length) { neg++; negHits.push(...n); }
+  }
+  const uniq = a => [...new Set(a)].slice(0, 4).join(", ");
+  if (!pos && !neg) return "🧭 방향 코멘트: 눈에 띄는 키워드가 없어요. 특별한 방향 신호는 없어요.";
+  if (neg > pos) return "🧭 방향 코멘트: 부정적 뉴스가 더 많아요 (" + neg + "건 vs 긍정 " + pos +
+    "건" + (negHits.length ? ", 키워드: " + uniq(negHits) : "") + "). 조심할 분위기예요. 그래도 매매는 규칙대로 해요.";
+  if (pos > neg) return "🧭 방향 코멘트: 긍정적 뉴스가 더 많아요 (" + pos + "건 vs 부정 " + neg +
+    "건" + (posHits.length ? ", 키워드: " + uniq(posHits) : "") + "). 분위기는 나쁘지 않아요. 그래도 매매는 규칙대로 해요.";
+  return "🧭 방향 코멘트: 긍정·부정 뉴스가 비슷해요 (" + pos + "건씩). 방향이 뚜렷하지 않아요.";
+}
+let newsBusy = false;
+async function fetchNews() {
+  if (newsBusy) return;
+  newsBusy = true;
+  try {
+    if (!serverAvailable) throw new Error("뉴스는 exe로 열었을 때만 가져올 수 있어요");
+    const r = await fetch("/api/news");
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ok || !Array.isArray(data.items) || !data.items.length)
+      throw new Error(data.error || ("HTTP " + r.status));
+    $("newsDirection").textContent = newsDirection(data.items);
+    $("newsList").innerHTML = data.items.map(it => {
+      const when = it.pubDate ? new Date(it.pubDate) : null;
+      const time = when && !isNaN(when)
+        ? when.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })
+        : "";
+      const src = it.source ? " · " + escHtml(it.source) : "";
+      return "• <a href=\"" + escHtml(it.link) + "\" target=\"_blank\" rel=\"noopener\" " +
+        "style=\"color:#1565c0;text-decoration:none\">" + escHtml(it.title) + "</a>" +
+        "<span style=\"color:#999;font-size:13px\"> " + time + src + "</span>";
+    }).join("<br>");
+  } catch(e) {
+    $("newsDirection").textContent = "❌ 뉴스를 가져오지 못했어요: " + e.message;
+    $("newsList").textContent = "";
+  } finally { newsBusy = false; }
 }
 
 // ---------- 디스코드 알림 ----------
@@ -1386,6 +1445,9 @@ renderMarket();
 render();
 checkOnce();  // 열자마자 시장 상태와 후보 종목 모멘텀 순위만 보여주기 (매매는 시작 버튼 후)
 setInterval(renderMarket, 60000);
+$("newsRefreshBtn").onclick = () => fetchNews();
+fetchNews();                       // 열자마자 뉴스 헤드라인 표시 (참고용)
+setInterval(fetchNews, 10 * 60000); // 10분마다 뉴스 갱신
 
 // 테스트용 (화면 동작에는 영향 없음)
 window.__stockbot = { marketStatus, activeMarkets, watchedMarkets, isMarketOpen, nextOpening,

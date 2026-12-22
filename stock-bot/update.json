@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.23.2",
-  "notes": "실제 잔고 표시 개선: 총자산(주식+현금)을 크게, 주식·원화 현금·달러 현금을 큰 박스로 보여줘요. 현금 조회 실패 시 이유도 표시해요.",
+  "version": "2026.12.23.3",
+  "notes": "실제 잔고 크게 표시(총자산·주식·원화·달러) + 시장 뉴스 헤드라인과 방향 코멘트(참고용, 매매는 규칙대로). 뉴스 기능은 새 exe가 필요해요.",
   "htmlUrl": "https://raw.githubusercontent.com/brother-jong/html/main/stock-bot/app.html",
-  "htmlSha256": "794c8e36b17006988afdda2b7058dd76695ed5eff84013c50f52129f3f71124e"
+  "htmlSha256": "f0d702653245600b6f7dcd535194416f0b4c76806df6908236c3bedc1424e408"
 }
