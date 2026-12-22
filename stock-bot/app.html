@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>주식 자동매매</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background:#f4f6f8; margin:0; padding:16px; color:#222; }
+  .wrap { max-width:640px; margin:0 auto; }
+  h1 { font-size:24px; text-align:center; margin:8px 0 4px; }
+  .sub { text-align:center; color:#666; font-size:14px; margin-bottom:16px; }
+  .card { background:#fff; border-radius:14px; padding:18px; margin-bottom:14px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  .big { font-size:34px; font-weight:bold; text-align:center; }
+  .label { text-align:center; color:#888; font-size:14px; }
+  .row { display:flex; gap:12px; }
+  .row .card { flex:1; margin-bottom:14px; }
+  .mid { font-size:22px; font-weight:bold; text-align:center; }
+  .plus { color:#d32f2f; } .minus { color:#1565c0; }
+  button { width:100%; padding:18px; font-size:20px; font-weight:bold; border:none; border-radius:14px; cursor:pointer; }
+  #startBtn { background:#2e7d32; color:#fff; }
+  #startBtn.running { background:#c62828; }
+  .smallbtn { padding:12px; font-size:16px; background:#eceff1; color:#333; margin-top:10px; }
+  #status { text-align:center; font-size:16px; margin:12px 0; min-height:24px; line-height:1.6; }
+  label { display:block; font-size:15px; margin:12px 0 4px; color:#444; }
+  input, select { width:100%; padding:12px; font-size:17px; border:1px solid #ccc; border-radius:10px; background:#fff; }
+  #log { font-size:14px; line-height:1.7; max-height:220px; overflow-y:auto; white-space:pre-wrap; }
+  .warn { background:#fff8e1; border:1px solid #ffe082; border-radius:14px; padding:14px; font-size:14px; line-height:1.6; }
+  details summary { font-size:17px; font-weight:bold; cursor:pointer; padding:4px 0; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  td, th { padding:6px 4px; border-bottom:1px solid #eee; text-align:left; }
+  td.r, th.r { text-align:right; }
+  .signal { background:#e8f5e9; font-weight:bold; }
+  .pending { background:#fff8e1; font-weight:bold; }
+  .marketOpen { color:#2e7d32; font-weight:bold; }
+  .marketClosed { color:#888; font-weight:bold; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📈 주식 자동매매</h1>
+  <div class="sub" id="modeSub">모의거래예요. 가짜 돈으로 연습합니다. 실제 주문은 나가지 않아요.</div>
+  <div class="warn" id="updateBanner" style="display:none;margin-bottom:14px"></div>
+
+  <div class="card">
+    <div class="label">지금 시장 (한국 시간 기준) — 한국·미국 종목을 항상 전부 살펴봐요</div>
+    <div class="mid" id="marketStatus">확인 중...</div>
+    <div class="label" id="nextOpen" style="margin-top:6px"></div>
+  </div>
+
+  <div class="card" id="modeCard">
+    <div class="label" style="font-weight:bold;color:#444">거래 방식 고르기</div>
+    <div class="row" style="margin-top:10px">
+      <button class="smallbtn" id="paperModeBtn" style="margin-top:0;background:#2e7d32;color:#fff">🧪 모의거래 (연습)</button>
+      <button class="smallbtn" id="liveModeBtn" style="margin-top:0">💰 실거래 (실제 돈)</button>
+    </div>
+    <div id="livePanel" style="display:none;margin-top:12px">
+      <div class="warn" style="margin-bottom:10px">⚠️ <b>실거래는 실제 돈으로 주문이 나가요.</b> 토스증권에는 모의투자 서버가 없어요.<br>
+      키는 이 컴퓨터에만 저장되고 토스증권 외 어디에도 전송되지 않아요.</div>
+      <label>client_id (토스 WTS 설정 &gt; Open API에서 발급)</label>
+      <input id="live_client_id" type="text" autocomplete="off">
+      <label>client_secret</label>
+      <input id="live_client_secret" type="password" autocomplete="off">
+      <button class="smallbtn" id="liveConnectBtn">토스증권 연결 확인하기</button>
+      <div id="liveConnStatus" style="margin-top:8px;font-size:15px">아직 연결 안 했어요.</div>
+    </div>
+    <div id="liveUnavailable" style="display:none;margin-top:10px;font-size:15px;line-height:1.6">
+      실거래는 <b>주식자동매매.exe</b>로 열었을 때만 돼요. (이 html 파일만으로는 토스증권 연결이 막혀요)
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label">내 돈 (전부 합쳐서)</div>
+    <div class="big" id="total">-</div>
+    <div class="label" id="cashInfo">현금 -</div>
+    <div id="positions" style="margin-top:10px;font-size:15px;line-height:1.7"></div>
+  </div>
+
+  <div class="row">
+    <div class="card"><div class="label">오늘 번 돈</div><div class="mid" id="today">-</div></div>
+    <div class="card"><div class="label">확정 수익 합계</div><div class="mid" id="realized">-</div></div>
+  </div>
+  <div class="card"><div class="label">거래 / 이긴 거래</div><div class="mid" id="trades">-</div></div>
+
+  <div class="card">
+    <div class="label" style="text-align:left;font-weight:bold;color:#444">👀 지금 살펴보는 종목들</div>
+    <div id="scanList" style="margin-top:8px;font-size:14px">시세 가져오는 중...</div>
+    <div class="label" style="text-align:left;margin-top:8px" id="scanNote"></div>
+  </div>
+
+  <div class="card"><div class="label">지금 상태</div><div id="status">아직 시작 안 했어요</div></div>
+
+  <button id="startBtn">▶ 시작하기</button>
+  <button class="smallbtn" id="backtestBtn">2020~2026년으로 시험해보기 (하락장 포함, ETF 분산 vs 몰빵 vs SPY 보유)</button>
+  <div id="backtestResult" style="margin-top:12px"></div>
+
+  <div class="card" style="margin-top:14px">
+    <details>
+      <summary>⚙️ 설정 바꾸기 (숫자만 바꾸면 돼요)</summary>
+      <label>시장 선택 — 자동이면 한국+미국 ETF 후보 10종목의 최근 수익률을 전부 비교해요</label>
+      <select id="cfg_market">
+        <option value="auto">자동 (한국+미국 전부 항상 살펴보기)</option>
+        <option value="kr">한국만</option>
+        <option value="us">미국만</option>
+      </select>
+      <label>미국 후보 ETF (쉼표로 구분, ETF만 넣으세요 — 개별 종목은 넣지 마세요)</label>
+      <input id="cfg_us_candidates" type="text">
+      <label>한국 후보 ETF 코드 (쉼표로 구분, 6자리, ETF만)</label>
+      <input id="cfg_kr_candidates" type="text">
+      <label>모멘텀 기간 — 최근 몇 개월 수익률로 비교할지 (기본 6개월)</label>
+      <select id="cfg_lookback">
+        <option value="3">최근 3개월</option>
+        <option value="6">최근 6개월 (기본)</option>
+        <option value="12">최근 12개월</option>
+      </select>
+      <label>시작 돈 (원)</label>
+      <input id="cfg_start" type="number">
+      <label>상위 몇 종목에 나눠 살지 — 기본 3종목 분산 (1종목은 몰빵이라 크게 흔들려요)</label>
+      <select id="cfg_topn">
+        <option value="1">상위 1종목 (몰빵)</option>
+        <option value="2">상위 2종목</option>
+        <option value="3">상위 3종목 (기본, 분산)</option>
+      </select>
+      <label>전체 투자 비율 (%) — 상위 종목들에 똑같이 나눠 넣어요, 기본 90 (나머지는 현금)</label>
+      <input id="cfg_ratio" type="number">
+      <label>달러 환율 (원)</label>
+      <input id="cfg_rate" type="number">
+      <label>실거래 1회 최대 주문금액 (원) — 안전장치, 기본 5만원</label>
+      <input id="cfg_maxorder" type="number">
+      <label>실거래 하루 손실 한도 (원) — 이만큼 잃으면 그날 자동 정지</label>
+      <input id="cfg_dailyloss" type="number">
+      <label>디스코드 웹훅 URL (선택) — 넣으면 시작/정지, 리밸런싱, 매수·매도, 대기 등록, 오류 때 디스코드로 한 줄 알림이 와요. 비워두면 알림 없이 기존처럼 동작해요. URL은 이 컴퓨터에만 저장돼요</label>
+      <input id="cfg_discord_webhook" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/...">
+      <button class="smallbtn" id="discordTestBtn">🔔 테스트 알림 보내기</button>
+      <div id="discordTestStatus" style="margin-top:8px;font-size:15px"></div>
+      <button class="smallbtn" id="saveCfgBtn">설정 저장</button>
+      <button class="smallbtn" id="resetBtn">처음부터 다시 시작 (돈 초기화)</button>
+      <label>프로그램 버전: <span id="appVersion">-</span></label>
+      <button class="smallbtn" id="updateCheckBtn">🔄 업데이트 확인</button>
+      <div id="updateStatus" style="margin-top:8px;font-size:15px"></div>
+    </details>
+  </div>
+
+  <div class="card">
+    <div class="label" style="text-align:left;font-weight:bold;color:#444">기록</div>
+    <div id="log"></div>
+  </div>
+
+  <div class="warn">
+    ⚠️ 기본은 <b>모의거래(연습)</b>예요. 실거래로 바꾸면 실제 돈으로 주문이 나가요.<br>
+    <b>듀얼 모멘텀 방식:</b> 한 달에 한 번, ETF 후보 10종목(지수·금·단기채) 중 최근 6개월 수익률이 높은 <b>상위 3종목</b>을 골라요(상대 모멘텀).
+    그중 6개월 수익률이 0%보다 큰 종목만 사고(절대 모멘텀), 통과한 게 없으면 전부 팔고 현금으로 기다려요. 개별 종목(삼성전자·엔비디아 등)은 후보에서 뺐어요.<br>
+    <b>수익을 보장하지 않아요.</b> 2020~2026년 시험(하락장 포함)에서는 ETF 상위 3종목 분산이 10만원→약 194,000원(+93.9%, 최대 하락 <b>-24.8%</b>),
+    1종목 몰빵이 약 311,000원(+211.1%, 최대 하락 <b>-38.3%</b>), 그냥 SPY만 90% 들고 있었으면 약 211,000원(+111.4%, 최대 하락 <b>-30.8%</b>)이었어요.
+    즉 이 기간엔 분산 방식이 SPY 보유보다 수익은 낮고 흔들림만 조금 작았어요. ETF만으로 골라 개별 종목 때의 생존자 편향은 줄었지만,
+    후보와 기간을 지금 정한 과거 시험이라 앞으로도 이렇다는 뜻이 아니에요.<br>
+    한국 ETF는 1주 단위로만 살 수 있어서, 1주 가격이 비싼 ETF는 살 수 없으면 다음 순위로 넘어가요.<br>
+    리밸런싱할 때 장이 닫혀 있으면 <b>대기</b>에 넣어두고 개장하면 자동으로 실행해요.
+    공휴일에는 장이 쉬는데 프로그램은 요일·시간만 봐요. 그날은 주문이 실패하고 기록에 남아요.<br>
+    창을 닫으면 멈춰요. 다시 열면 이어서 해요 (기록은 이 브라우저에 저장돼요).
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const won = n => Math.round(n).toLocaleString("ko-KR") + "원";
+const signed = n => (n >= 0 ? "+" : "-") + won(Math.abs(n));
+const APP_VERSION = "2026.12.22.2";
+
+const KR_NAMES = { "069500":"KODEX 200", "360750":"TIGER 미국S&P500",
+  "379800":"KODEX 미국S&P500TR", "229200":"KODEX 코스닥150" };
+const US_NAMES = { "SPY":"SPY(S&P500)", "QQQ":"QQQ(나스닥100)", "DIA":"DIA(다우)",
+  "IWM":"IWM(러셀2000)", "GLD":"GLD(금)", "SHY":"SHY(단기채)" };
+const KR_ETF = new Set(["069500","360750","379800","229200"]);
+
+// 듀얼 모멘텀 기본값: ETF 후보 10종목(지수·금·단기채, 개별 종목 제외) 중
+// 최근 6개월 수익률 상위 3종목 중 0% 초과인 종목만 매수, 월 1회 리밸런싱.
+// 2020~2026년 시험 ETF 상위3 분산 +93.9% / 최대 하락 -24.8%, 1종목 +211.1% / -38.3%,
+// SPY 90% 보유 +111.4% / -30.8% (과거 결과일 뿐 미래 수익 보장 아님, README 참고).
+const DEFAULT_CFG = { cfgV:5, marketMode:"auto",
+  usCandidates:"SPY,QQQ,DIA,IWM,GLD,SHY",
+  krCandidates:"069500,229200,360750,379800",
+  maxHoldings:3, start:100000, ratio:90, lookbackMonths:6, rsiLine:25, tp:5, sl:2, rate:1450,
+  maxOrder:50000, dailyLoss:10000, discordWebhook:"" };
+let cfg = loadCfg();
+function loadCfg() {
+  try {
+    const raw = localStorage.getItem("stockbot_cfg");
+    if (!raw) return {...DEFAULT_CFG};
+    const old = JSON.parse(raw);
+    const merged = Object.assign({}, DEFAULT_CFG, old);
+    if (!old.cfgV || old.cfgV < 5) {
+      // ETF 후보 + 상위 3종목 분산으로 한 번만 교체. 안전장치 금액(1회 최대/하루 손실)은 기존 값 유지.
+      if (!old.cfgV || old.cfgV < 3) { merged.ratio = DEFAULT_CFG.ratio;
+        merged.lookbackMonths = DEFAULT_CFG.lookbackMonths; }
+      merged.usCandidates = DEFAULT_CFG.usCandidates;
+      merged.krCandidates = DEFAULT_CFG.krCandidates;
+      merged.maxHoldings = 3; merged.cfgV = 5;
+      merged._migrated = true;
+    }
+    return merged;
+  } catch(e) { return {...DEFAULT_CFG}; }
+}
+function loadState(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || "null");
+    if (!v || typeof v.cash !== "number") return null;
+    if (!Array.isArray(v.positions)) { // 옛 버전(단일 보유) 변환
+      v.positions = (v.shares > 0 && v.buyPrice)
+        ? [{ symbol:"SPY", market:"us", shares:v.shares, buyPrice:v.buyPrice, cost:v.shares*v.buyPrice*cfg.rate }]
+        : [];
+      delete v.shares; delete v.buyPrice;
+    }
+    if (!v.lastBuy) v.lastBuy = v.lastBuyDate ? { SPY: v.lastBuyDate } : {};
+    if (!Array.isArray(v.pending)) v.pending = [];   // 리밸런싱 대기 (장 닫힘 때)
+    if (!v.lastRebalance) v.lastRebalance = null;    // 마지막으로 리밸런싱한 달 (YYYY-MM)
+    if (!v.lastHoldNotify) v.lastHoldNotify = null;  // "유지 확인" 알림을 보낸 달 (월 1회만)
+    return v;
+  } catch(e) { return null; }
+}
+function freshState() {
+  return { cash: cfg.start, positions: [], pending: [], lastRebalance: null, lastHoldNotify: null, trades: 0, wins: 0, realized: 0,
+           day: today(), dayStartTotal: cfg.start, lastBuy: {}, log: [] };
+}
+function today() { return new Date().toISOString().slice(0,10); }
+
+let state = loadState("stockbot_state") || freshState();
+let liveState = loadState("stockbot_live_state") || freshState();
+let timer = null, mode = "paper", serverAvailable = false, liveConnected = false;
+let lastPrices = {};   // "us:SPY" -> 가격(원래 통화)
+let lastScan = [];     // 살펴보는 종목들
+let liveBusy = false;
+function curState() { return mode === "live" ? liveState : state; }
+function save() {
+  localStorage.setItem("stockbot_cfg", JSON.stringify(cfg));
+  localStorage.setItem("stockbot_state", JSON.stringify(state));
+  localStorage.setItem("stockbot_live_state", JSON.stringify(liveState));
+}
+function logMsg(msg) {
+  const st = curState();
+  st.log.unshift("[" + new Date().toLocaleString("ko-KR") + "] " + (mode === "live" ? "[실거래] " : "") + msg);
+  st.log = st.log.slice(0, 100);
+  save(); renderLog();
+}
+function renderLog() { $("log").textContent = curState().log.join("\n") || "아직 기록이 없어요."; }
+
+// ---------- 디스코드 알림 ----------
+// 실제 행동·결정이 있을 때만 한 줄로 보내요. 1분마다 확인하는 건 알리지 않아요.
+// 웹훅 URL이 없으면 아무것도 안 하고, 전송 실패가 매매를 막지 않아요. URL은 로그에 남기지 않아요.
+function discordWebhookUrl() { return String(cfg.discordWebhook || "").trim(); }
+function isDiscordWebhookUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" &&
+      ["discord.com","discordapp.com","canary.discord.com","ptb.discord.com"].includes(u.hostname) &&
+      u.pathname.startsWith("/api/webhooks/");
+  } catch(e) { return false; }
+}
+async function sendDiscord(text, urlOverride) {
+  const url = (urlOverride != null ? String(urlOverride) : discordWebhookUrl()).trim();
+  if (!url) return { ok:false, skipped:true };
+  if (!isDiscordWebhookUrl(url))
+    return { ok:false, error:"웹훅 URL 형식이 아니에요. https://discord.com/api/webhooks/ 로 시작하는 주소를 넣어주세요." };
+  const content = ("[주식자동매매] " + text).slice(0, 1900);
+  if (serverAvailable) {
+    // exe로 열었을 때: 로컬 서버를 거쳐 보내서 브라우저 차단(CORS) 없이 결과까지 확인해요
+    const r = await fetch("/api/discord-notify", { method:"POST",
+      headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({ webhookUrl:url, content }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ok) throw new Error(data.error || ("HTTP " + r.status));
+    return { ok:true };
+  }
+  // html 파일만으로 열었을 때: 디스코드에 직접 보내요
+  try {
+    const r = await fetch(url, { method:"POST",
+      headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ content }) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return { ok:true };
+  } catch(e) {
+    // 브라우저가 응답 읽기를 막는 경우(CORS)에는 확인 없이 보내기만 해요
+    await fetch(url, { method:"POST", mode:"no-cors",
+      body: new URLSearchParams({ payload_json: JSON.stringify({ content }) }) });
+    return { ok:true, unconfirmed:true };
+  }
+}
+function notifyDiscord(text) {
+  if (!discordWebhookUrl()) return;
+  sendDiscord(text).catch(() => {});   // 실패해도 매매는 그대로 진행
+}
+let lastErrorNotify = { msg:"", at:0 };
+function notifyError(text) {
+  // 같은 오류가 1분마다 반복돼도 30분에 한 번만 알려요 (스팸 방지)
+  const now = Date.now();
+  if (lastErrorNotify.msg === text && now - lastErrorNotify.at < 30*60*1000) return;
+  lastErrorNotify = { msg:text, at:now };
+  notifyDiscord("⚠️ 오류: " + text);
+}
+function modeLabel() { return mode === "live" ? "실거래" : "모의거래"; }
+if (cfg._migrated) { delete cfg._migrated; save();
+  setTimeout(() => logMsg("ETF 후보로 바꿨어요: 개별 종목을 빼고 지수·금·단기채 ETF 10종목 중 최근 6개월 수익률 상위 3종목만 나눠 사고, 아니면 현금으로 기다려요. 2020~2026년 시험은 +93.9%(최대 하락 -24.8%)로, 그냥 SPY 보유(+111.4%)보다 낮았어요. 수익 보장은 아니에요."), 500); }
+
+// ---------- 시장 시간 (한국 시간 KST 기준) ----------
+function seoulParts(date) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone:"Asia/Seoul", weekday:"short",
+    year:"numeric", month:"numeric", day:"numeric", hour:"numeric", minute:"numeric", hour12:false })
+    .formatToParts(date || new Date());
+  const o = {}; for (const p of parts) o[p.type] = p.value;
+  return { weekday:o.weekday, year:+o.year, month:+o.month, day:+o.day,
+           hour:(+o.hour) % 24, minute:+o.minute };
+}
+function isUSDST(p) {
+  // 미국 서머타임: 3월 둘째 일요일 ~ 11월 첫째 일요일 (KST 날짜 기준 근사)
+  const nthSunday = (y, m, n) => { const d = new Date(Date.UTC(y, m-1, 1));
+    return 1 + ((7 - d.getUTCDay()) % 7) + (n-1)*7; };
+  if (p.month < 3 || p.month > 11) return false;
+  if (p.month > 3 && p.month < 11) return true;
+  if (p.month === 3) return p.day >= nthSunday(p.year, 3, 2);
+  return p.day < nthSunday(p.year, 11, 1);
+}
+function marketStatus(date) {
+  const p = seoulParts(date);
+  const mins = p.hour*60 + p.minute;
+  const wd = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].indexOf(p.weekday);
+  const krOpen = wd >= 1 && wd <= 5 && mins >= 9*60 && mins < 15*60+30;
+  const dst = isUSDST(p);
+  const usStart = dst ? 22*60+30 : 23*60+30, usEnd = dst ? 5*60 : 6*60;
+  const usOpen = (wd >= 1 && wd <= 5 && mins >= usStart) || (wd >= 2 && wd <= 6 && mins < usEnd);
+  return { krOpen, usOpen, dst, parts:p };
+}
+// 살펴볼 시장: 자동이면 시간과 상관없이 한국+미국 전부. 한국만/미국만 설정이면 그쪽만.
+function watchedMarkets() {
+  return cfg.marketMode === "kr" ? ["kr"] : cfg.marketMode === "us" ? ["us"] : ["kr","us"];
+}
+function isMarketOpen(status, market) {
+  return market === "kr" ? !!status.krOpen : !!status.usOpen;
+}
+// 옛 호출 방식(열린 시장 배열)도 받아주는 정규화
+function normalizeStatus(statusOrOpen) {
+  if (Array.isArray(statusOrOpen))
+    return { krOpen: statusOrOpen.includes("kr"), usOpen: statusOrOpen.includes("us") };
+  return statusOrOpen || marketStatus();
+}
+function activeMarkets(date) {
+  const s = marketStatus(date);
+  const want = watchedMarkets();
+  return { status:s, want, open: want.filter(m => isMarketOpen(s, m)) };
+}
+function nextOpeningFor(market, from) {
+  // 1분 단위로 최대 8일 앞까지 찾아서 그 시장의 다음 개장 시각 반환
+  const now = from || new Date();
+  if (isMarketOpen(marketStatus(now), market)) return null;
+  for (let i = 1; i <= 8*24*60; i++) {
+    const t = new Date(now.getTime() + i*60000);
+    if (isMarketOpen(marketStatus(t), market)) {
+      const p = seoulParts(t);
+      const wdName = {Sun:"일",Mon:"월",Tue:"화",Wed:"수",Thu:"목",Fri:"금",Sat:"토"}[p.weekday];
+      return { market, at:t, label: p.month + "월 " + p.day + "일(" + wdName + ") " +
+        String(p.hour).padStart(2,"0") + ":" + String(p.minute).padStart(2,"0") };
+    }
+  }
+  return null;
+}
+function nextOpening() {
+  const cands = watchedMarkets().map(m => nextOpeningFor(m)).filter(Boolean)
+    .sort((a,b) => a.at - b.at);
+  return cands[0] || null;
+}
+function renderMarket() {
+  const a = activeMarkets();
+  const names = { kr:"한국장", us:"미국장" };
+  $("marketStatus").innerHTML = a.want.map(m => isMarketOpen(a.status, m)
+    ? '<span class="marketOpen">🟢 ' + names[m] + ' 열림</span>'
+    : '<span class="marketClosed">⚪ ' + names[m] + ' 닫힘</span>').join(" · ");
+  const closed = a.want.filter(m => !isMarketOpen(a.status, m));
+  const nexts = closed.map(m => { const n = nextOpeningFor(m);
+    return n ? names[m] + " 다음 개장 " + n.label : null; }).filter(Boolean);
+  $("nextOpen").textContent =
+    (cfg.marketMode === "auto" ? "한국+미국 후보를 항상 전부 살펴봐요. " : names[a.want[0]] + "만 보도록 설정돼 있어요. ") +
+    (nexts.length ? nexts.join(" · ") + " (한국 시간). 리밸런싱 때 닫힌 시장은 대기에 넣어두고 개장하면 실행해요."
+                  : "리밸런싱은 월 1회예요.");
+  return a;
+}
+
+// ---------- 후보 종목 ----------
+function candidatesFor(market) {
+  const raw = market === "kr" ? cfg.krCandidates : cfg.usCandidates;
+  return String(raw || "").split(",").map(s => s.trim().toUpperCase()).filter(Boolean)
+    .map(symbol => ({ symbol, market, name: market === "kr" ? (KR_NAMES[symbol] || symbol) : (US_NAMES[symbol] || symbol),
+                      yahoo: market === "kr" ? symbol + ".KS" : symbol }));
+}
+function feeRate(symbol, market, side) {
+  if (market === "us") return 0.001;                    // 미국 수수료 가정 0.1%
+  if (side === "buy") return 0.00015;                   // 국내 매수 수수료 가정
+  return KR_ETF.has(symbol) ? 0.00015 : 0.0018;         // 국내 매도: 수수료+거래세 가정 (ETF는 거래세 없음)
+}
+function fxOf(market) { return market === "us" ? cfg.rate : 1; }
+function priceLabel(c) {
+  return c.market === "us" ? c.price.toFixed(2) + "달러" : Math.round(c.price).toLocaleString("ko-KR") + "원";
+}
+
+// ---------- 시세 가져오기 ----------
+async function fetchChart(yahooSymbol, range) {
+  const path = "/v8/finance/chart/" + encodeURIComponent(yahooSymbol) + "?range=" + range + "&interval=1d";
+  const urls = [];
+  if (location.protocol.startsWith("http")) urls.push("/api/prices?symbol=" + encodeURIComponent(yahooSymbol) + "&range=" + range);
+  urls.push("https://query2.finance.yahoo.com" + path);
+  urls.push("https://query1.finance.yahoo.com" + path);
+  urls.push("https://api.allorigins.win/raw?url=" + encodeURIComponent("https://query2.finance.yahoo.com" + path));
+  let lastErr = null;
+  for (const url of urls) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const data = await r.json();
+      const result = data.chart.result[0];
+      const stamps = result.timestamp, q = result.indicators.quote[0];
+      const rows = [];
+      for (let i = 0; i < stamps.length; i++) {
+        if (q.close[i] == null) continue;
+        rows.push({ day: new Date(stamps[i]*1000).toISOString().slice(0,10),
+                    close: q.close[i], high: q.high[i] || q.close[i], low: q.low[i] || q.close[i] });
+      }
+      const live = result.meta && result.meta.regularMarketPrice;
+      return { rows, livePrice: live || rows[rows.length-1].close };
+    } catch(e) { lastErr = e; }
+  }
+  throw lastErr || new Error("시세를 못 가져왔어요");
+}
+function rsiSeries(closes, period) {
+  period = period || 14;
+  const out = new Array(closes.length).fill(null);
+  if (closes.length <= period) return out;
+  let gain = 0, loss = 0;
+  for (let i = 1; i <= period; i++) { const d = closes[i]-closes[i-1];
+    gain += Math.max(d,0); loss += Math.max(-d,0); }
+  let avgGain = gain/period, avgLoss = loss/period;
+  const calc = (g,l) => l === 0 ? 100 : 100 - 100/(1 + g/l);
+  out[period] = calc(avgGain, avgLoss);
+  for (let i = period+1; i < closes.length; i++) {
+    const d = closes[i]-closes[i-1];
+    avgGain = (avgGain*(period-1) + Math.max(d,0)) / period;
+    avgLoss = (avgLoss*(period-1) + Math.max(-d,0)) / period;
+    out[i] = calc(avgGain, avgLoss);
+  }
+  return out;
+}
+function lookbackDays(months) { return months === 3 ? 63 : months === 12 ? 252 : 126; }
+async function scanCandidates(markets) {
+  const list = markets.flatMap(candidatesFor);
+  const lb = lookbackDays(cfg.lookbackMonths);
+  const range = cfg.lookbackMonths === 12 ? "2y" : cfg.lookbackMonths === 3 ? "6mo" : "1y";
+  const results = await Promise.all(list.map(async c => {
+    try {
+      const { rows, livePrice } = await fetchChart(c.yahoo, range);
+      lastPrices[c.market + ":" + c.symbol] = livePrice;
+      const past = rows.length > lb ? rows[rows.length-1-lb].close : null;
+      const mom = past ? (livePrice / past - 1) * 100 : null;   // 최근 N개월 수익률(%)
+      return { ...c, price: livePrice, mom, day: rows[rows.length-1].day };
+    } catch(e) { return { ...c, error: e.message }; }
+  }));
+  return results;
+}
+// 상대 모멘텀: 최근 수익률이 높은 순서로 줄 세우기
+function rankMomentum(scan) {
+  return scan.filter(c => !c.error && c.mom != null).sort((a,b) => b.mom - a.mom);
+}
+function currentMonthKST() {
+  const p = seoulParts(new Date());
+  return p.year + "-" + String(p.month).padStart(2,"0");
+}
+
+// ---------- 리밸런싱 대기 (장이 닫혀 있을 때) ----------
+function pendingOf(st, symbol) { return st.pending.find(x => x.symbol === symbol); }
+function queuePending(st, c, action) {
+  if (pendingOf(st, c.symbol)) return;
+  st.pending.push({ symbol:c.symbol, market:c.market, name:c.name, action, queuedAt:Date.now() });
+  const n = nextOpeningFor(c.market);
+  notifyDiscord("⏳ (" + modeLabel() + ") 대기 등록: " + c.name + "(" + c.symbol + ") " +
+    (action === "buy" ? "매수" : "매도") + " — 장이 닫혀 있어 " +
+    (n ? n.label + " 개장 때 실행해요." : "개장하면 실행해요."));
+  logMsg("⏳ 대기 등록: " + c.name + "(" + c.symbol + ") " + (action === "buy" ? "매수" : "매도") +
+    "하려는데 " + (c.market === "kr" ? "한국장" : "미국장") + "이 닫혀 있어요." +
+    (n ? " 다음 개장 " + n.label + "에 자동으로 실행해요." : " 개장하면 자동으로 실행해요."));
+}
+
+// ---------- 돈 계산 ----------
+function positionValueWon(pos) {
+  const price = lastPrices[pos.market + ":" + pos.symbol] ?? pos.buyPrice;
+  return pos.shares * price * fxOf(pos.market);
+}
+function totalWon() { const st = curState();
+  return st.cash + st.positions.reduce((s,p) => s + positionValueWon(p), 0); }
+
+// ---------- 모의거래: 월 1회 듀얼 모멘텀 리밸런싱 ----------
+function pickTargets(scan, slotBudget, topN) {
+  // 상대 모멘텀 상위부터 보되, 절대 모멘텀(수익률>0) 통과 + 살 수 있는 종목을 topN개까지.
+  // 한국 종목은 1주 가격이 한 종목 몫(슬롯 예산)보다 비싸면 다음 순위로 넘어감.
+  // 통과한 게 topN개 미만이면 나머지는 현금으로 둠.
+  const ranked = rankMomentum(scan);
+  const targets = [];
+  for (const c of ranked) {
+    if (targets.length >= topN) break;
+    if (c.mom <= 0) break;
+    if (c.market === "kr" && c.price * (1 + feeRate(c.symbol, "kr", "buy")) > slotBudget) continue;
+    targets.push(c);
+  }
+  return { targets, ranked };
+}
+function paperStep(scan, statusOrOpen) {
+  const st = state;
+  const status = normalizeStatus(statusOrOpen);
+  const month = currentMonthKST();
+  if (st.lastRebalance === month) {   // 이번 달 리밸런싱 끝남. 다음 달까지 보유/현금 유지
+    if (st.lastHoldNotify !== month) {   // 유지 확인 알림은 달에 한 번만
+      st.lastHoldNotify = month; save();
+      notifyDiscord("✅ (모의거래) 이번 달(" + month + ") 리밸런싱 확인했어요 — 바뀐 것 없이 " +
+        (st.positions.length ? st.positions.map(x => x.name).join(", ") + " 보유 유지해요." : "현금 유지해요."));
+    }
+    return;
+  }
+  const topN = cfg.maxHoldings || 3;
+  const equity = totalWon();
+  const slot = equity * cfg.ratio / 100 / topN;   // 한 종목 몫
+  const { targets, ranked } = pickTargets(scan, slot, topN);
+  const targetSyms = new Set(targets.map(t => t.symbol));
+  const best = ranked[0];
+  // 1) 목표가 아닌 보유 종목 매도 (장 열렸을 때만, 닫혀 있으면 대기)
+  let waiting = false;
+  for (const pos of [...st.positions]) {
+    if (targetSyms.has(pos.symbol)) continue;
+    if (!isMarketOpen(status, pos.market)) { queuePending(st, pos, "sell"); waiting = true; continue; }
+    const price = lastPrices[pos.market + ":" + pos.symbol];
+    if (price == null) { waiting = true; continue; }
+    const proceeds = pos.shares * price * fxOf(pos.market) * (1 - feeRate(pos.symbol, pos.market, "sell"));
+    const profit = proceeds - pos.cost;
+    const wasPending = !!pendingOf(st, pos.symbol);
+    st.cash += proceeds; st.realized += profit; st.trades++;
+    if (profit > 0) st.wins++;
+    st.positions = st.positions.filter(x => x !== pos);
+    st.pending = st.pending.filter(x => x.symbol !== pos.symbol);
+    logMsg("리밸런싱 매도: " + pos.name + "(" + pos.symbol + ") " + priceLabel({market:pos.market, price}) +
+      ", " + (profit >= 0 ? "번 돈 " : "잃은 돈 ") + won(Math.abs(profit)));
+    st.changedMonth = month;
+    notifyDiscord((wasPending ? "🔔 (모의거래) 개장 실행 — 매도: " : "🔴 (모의거래) 매도: ") +
+      pos.name + "(" + pos.symbol + ") " + priceLabel({market:pos.market, price}) + ", " +
+      (profit >= 0 ? "번 돈 " : "잃은 돈 ") + won(Math.abs(profit)));
+  }
+  if (waiting) { save(); return; }   // 매도가 끝나야 다음 단계로
+  // 2) 목표 없음 = 현금 보유
+  if (!targets.length) {
+    st.lastRebalance = month; st.lastHoldNotify = month; st.pending = [];
+    logMsg("이번 달(" + month + ") 리밸런싱: " + (best
+      ? "1위인 " + best.name + "(" + best.symbol + ")도 최근 " + cfg.lookbackMonths + "개월 수익률이 " +
+        best.mom.toFixed(1) + "%라 절대 모멘텀(0% 초과)을 통과한 종목이 없어요. 현금으로 기다려요."
+      : "시세를 못 가져와서 현금으로 기다려요."));
+    notifyDiscord("💵 (모의거래) 이번 달(" + month + ") 리밸런싱 — 통과한 종목이 없어 현금으로 전환했어요. 다음 달까지 현금으로 기다려요.");
+    save(); return;
+  }
+  // 3) 새로 편입할 종목 매수 (장 닫혀 있으면 대기, 이미 보유 중이면 유지)
+  const toBuy = targets.filter(t => !st.positions.some(x => x.symbol === t.symbol));
+  let buyWaiting = false;
+  for (const target of toBuy) {
+    if (!isMarketOpen(status, target.market)) { queuePending(st, target, "buy"); buyWaiting = true; continue; }
+    const spend = Math.min(st.cash, slot);
+    if (spend < 1000) continue;
+    let shares, cost;
+    if (target.market === "kr") {
+      shares = Math.floor(spend / (target.price * (1 + feeRate(target.symbol, "kr", "buy"))));
+      if (shares < 1) { logMsg(target.name + "(" + target.symbol + ")은 1주가 " + priceLabel(target) +
+        "이라 한 종목 몫(" + won(slot) + ")으로 못 사서 이번 달은 그 몫을 현금으로 둬요.");
+        notifyDiscord("⚠️ (모의거래) " + target.name + "(" + target.symbol + ")은 1주가 비싸서 못 샀어요. 그 몫은 현금으로 둬요.");
+        continue; }
+      cost = shares * target.price * (1 + feeRate(target.symbol, "kr", "buy"));
+    } else {
+      shares = spend * (1 - feeRate(target.symbol, "us", "buy")) / (target.price * cfg.rate);
+      cost = spend;
+    }
+    const wasPending = !!pendingOf(st, target.symbol);
+    st.changedMonth = month;
+    st.cash -= cost; st.lastBuy[target.symbol] = target.day;
+    st.positions.push({ symbol:target.symbol, market:target.market, name:target.name,
+                        shares, buyPrice:target.price, cost });
+    notifyDiscord((wasPending ? "🔔 (모의거래) 개장 실행 — 매수: " : "🟢 (모의거래) 매수: ") +
+      target.name + "(" + target.symbol + ") " + won(cost) + "어치, " + priceLabel(target) +
+      " (최근 " + cfg.lookbackMonths + "개월 " + (target.mom >= 0 ? "+" : "") + target.mom.toFixed(1) + "%)");
+    logMsg("리밸런싱 매수: " + target.name + "(" + target.symbol + ") " + won(cost) + "어치, " +
+      priceLabel(target) + ". 왜 골랐냐면: 후보 중 최근 " + cfg.lookbackMonths + "개월 수익률이 " +
+      target.mom.toFixed(1) + "%로 상위 " + topN + "위 안에 들고(상대 모멘텀), 0%보다 커서(절대 모멘텀) " +
+      "둘 다 통과했어요. 다음 달 리밸런싱까지 보유해요.");
+  }
+  if (buyWaiting) { save(); return; }   // 개장하면 나머지 매수 실행
+  st.lastRebalance = month; st.lastHoldNotify = month; st.pending = [];
+  const noChange = st.changedMonth !== month;
+  logMsg("이번 달(" + month + ") 리밸런싱 완료: 보유 " +
+    (st.positions.length ? st.positions.map(x => x.name).join(", ") : "없음(현금)") +
+    (targets.length < topN ? ". 절대 모멘텀을 통과한 종목이 " + targets.length + "개뿐이라 나머지는 현금이에요." : "."));
+  notifyDiscord(noChange
+    ? "✅ (모의거래) 이번 달(" + month + ") 리밸런싱 확인했어요 — 바뀐 것 없이 " +
+      (st.positions.length ? st.positions.map(x => x.name).join(", ") + " 보유 유지해요." : "현금 유지해요.")
+    : "🔁 (모의거래) 이번 달(" + month + ") 리밸런싱 완료 — 보유: " +
+      (st.positions.length ? st.positions.map(x => x.name).join(", ") : "없음(현금)") +
+      (targets.length < topN ? " (통과 종목 " + targets.length + "개, 나머지는 현금)" : ""));
+  save();
+}
+
+// ---------- 실거래 ----------
+async function liveOrder(payload) {
+  const r = await fetch("/api/live/order", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(Object.assign({ confirm: true, maxOrderWon: cfg.maxOrder, rate: cfg.rate }, payload)),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || !data.ok) throw new Error(data.error || ("HTTP " + r.status));
+  return data;
+}
+async function syncHoldings(pos) {
+  try {
+    const r = await fetch("/api/live/holdings?symbol=" + encodeURIComponent(pos.symbol));
+    const data = await r.json();
+    const item = data.ok && data.result && data.result.items && data.result.items[0];
+    if (item && +item.quantity > 0) {
+      pos.shares = +item.quantity;
+      if (+item.averagePurchasePrice > 0) pos.buyPrice = +item.averagePurchasePrice;
+      save();
+    }
+  } catch(e) {}
+}
+async function liveStep(scan, statusOrOpen) {
+  if (liveBusy) return;
+  const st = liveState;
+  const status = normalizeStatus(statusOrOpen);
+  if (st.dayStartTotal - totalWon() >= cfg.dailyLoss) {
+    logMsg("하루 손실 한도(" + won(cfg.dailyLoss) + ")에 도달해서 자동 정지했어요.");
+    notifyDiscord("🛑 (실거래) 하루 손실 한도(" + won(cfg.dailyLoss) + ")에 도달해서 자동 정지했어요.");
+    stopRunning("하루 손실 한도에 도달해 자동 정지했어요.", true);
+    return;
+  }
+  const month = currentMonthKST();
+  if (st.lastRebalance === month) {   // 이번 달 리밸런싱 끝남
+    if (st.lastHoldNotify !== month) {   // 유지 확인 알림은 달에 한 번만
+      st.lastHoldNotify = month; save();
+      notifyDiscord("✅ (실거래) 이번 달(" + month + ") 리밸런싱 확인했어요 — 바뀐 것 없이 " +
+        (st.positions.length ? st.positions.map(x => x.name).join(", ") + " 보유 유지해요." : "현금 유지해요."));
+    }
+    return;
+  }
+  liveBusy = true;
+  try {
+    const topN = cfg.maxHoldings || 3;
+    const base = cfg.start + st.realized;
+    const slot = base * cfg.ratio / 100 / topN;   // 한 종목 몫
+    const { targets, ranked } = pickTargets(scan, Math.min(slot, cfg.maxOrder), topN);
+    const targetSyms = new Set(targets.map(t => t.symbol));
+    const best = ranked[0];
+    // 1) 목표가 아닌 보유 종목 매도
+    let waiting = false;
+    for (const pos of [...st.positions]) {
+      if (targetSyms.has(pos.symbol)) continue;
+      if (!isMarketOpen(status, pos.market)) { queuePending(st, pos, "sell"); waiting = true; continue; }
+      const price = lastPrices[pos.market + ":" + pos.symbol];
+      if (price == null) { waiting = true; continue; }
+      const qty = pos.market === "kr" ? Math.floor(pos.shares) : pos.shares;
+      if (qty <= 0) continue;
+      const estWon = qty * price * fxOf(pos.market);
+      const cid = "sb-" + month.replace("-","") + "-SELL-" + pos.symbol;  // 같은 달 중복 주문 방지
+      try {
+        const res = await liveOrder({ market: pos.market, symbol: pos.symbol, side: "SELL",
+          quantity: qty, priceWon: pos.market === "kr" ? price : undefined,
+          estValueWon: estWon, clientOrderId: cid });
+        const proceeds = estWon * (1 - feeRate(pos.symbol, pos.market, "sell"));
+        const profit = proceeds - pos.cost;
+        const wasPending = !!pendingOf(st, pos.symbol);
+        st.changedMonth = month;
+        st.cash += proceeds; st.realized += profit; st.trades++;
+        if (profit > 0) st.wins++;
+        st.positions = st.positions.filter(x => x !== pos);
+        st.pending = st.pending.filter(x => x.symbol !== pos.symbol);
+        logMsg("리밸런싱 실제 매도 주문 접수: " + pos.name + "(" + pos.symbol + ") " + qty + "주, 약 " +
+          priceLabel({market:pos.market, price}) + ", " +
+          (profit >= 0 ? "번 돈 " : "잃은 돈 ") + won(Math.abs(profit)) +
+          " (주문번호 " + (res.orderId || cid) + ")");
+        notifyDiscord((wasPending ? "🔔 (실거래) 개장 실행 — 매도 주문 접수: " : "🔴 (실거래) 매도 주문 접수: ") +
+          pos.name + "(" + pos.symbol + ") " + qty + "주, 약 " + priceLabel({market:pos.market, price}) + ", " +
+          (profit >= 0 ? "번 돈 " : "잃은 돈 ") + won(Math.abs(profit)));
+      } catch(e) { logMsg("매도 주문 실패(" + pos.symbol + "): " + e.message);
+        notifyError("(실거래) 매도 주문 실패 " + pos.name + "(" + pos.symbol + "): " + e.message);
+        waiting = true; }
+    }
+    if (waiting) return;
+    // 2) 목표 없음 = 현금
+    if (!targets.length) {
+      st.lastRebalance = month; st.lastHoldNotify = month; st.pending = [];
+      logMsg("이번 달(" + month + ") 리밸런싱: " + (best
+        ? "1위인 " + best.name + "(" + best.symbol + ")도 최근 " + cfg.lookbackMonths + "개월 수익률이 " +
+          best.mom.toFixed(1) + "%라 절대 모멘텀(0% 초과)을 통과한 종목이 없어요. 현금으로 기다려요."
+        : "시세를 못 가져와서 현금으로 기다려요."));
+      notifyDiscord("💵 (실거래) 이번 달(" + month + ") 리밸런싱 — 통과한 종목이 없어 현금으로 전환했어요. 다음 달까지 현금으로 기다려요.");
+      return;
+    }
+    // 3) 새로 편입할 종목 매수 (이미 보유 중이면 유지)
+    const toBuy = targets.filter(t => !st.positions.some(x => x.symbol === t.symbol));
+    let buyWaiting = false;
+    for (const target of toBuy) {
+      if (!isMarketOpen(status, target.market)) { queuePending(st, target, "buy"); buyWaiting = true; continue; }
+      const pend = pendingOf(st, target.symbol);
+      if (pend && pend.lastAttempt && Date.now() - pend.lastAttempt < 10*60*1000) { buyWaiting = true; continue; }
+      const spend = Math.min(slot, cfg.maxOrder, st.cash);
+      if (spend < 1000) continue;
+      let shares, cost, payload;
+      const cid = "sb-" + month.replace("-","") + "-BUY-" + target.symbol;
+      if (target.market === "kr") {
+        shares = Math.floor(spend / (target.price * (1 + feeRate(target.symbol, "kr", "buy"))));
+        if (shares < 1) { logMsg(target.name + "(" + target.symbol + ")은 1주가 " + priceLabel(target) +
+          "이라 한 종목 몫(" + won(spend) + ")으로 못 사서 이번 달은 그 몫을 현금으로 둬요.");
+          notifyDiscord("⚠️ (실거래) " + target.name + "(" + target.symbol + ")은 1주가 비싸서 못 샀어요. 그 몫은 현금으로 둬요.");
+          continue; }
+        cost = shares * target.price * (1 + feeRate(target.symbol, "kr", "buy"));
+        payload = { market:"kr", symbol:target.symbol, side:"BUY", quantity:shares,
+                    priceWon:target.price, estValueWon:cost, clientOrderId:cid };
+      } else {
+        shares = spend * (1 - feeRate(target.symbol, "us", "buy")) / (target.price * cfg.rate);
+        cost = spend;
+        payload = { market:"us", symbol:target.symbol, side:"BUY",
+                    orderAmountUsd: spend / cfg.rate, estValueWon:spend, clientOrderId:cid };
+      }
+      try {
+        const res = await liveOrder(payload);
+        st.changedMonth = month;
+        st.cash -= cost; st.lastBuy[target.symbol] = target.day;
+        st.pending = st.pending.filter(x => x.symbol !== target.symbol);
+        const pos = { symbol:target.symbol, market:target.market, name:target.name,
+                      shares, buyPrice:target.price, cost };
+        st.positions.push(pos);
+        notifyDiscord((pend ? "🔔 (실거래) 개장 실행 — 매수 주문 접수: " : "🟢 (실거래) 매수 주문 접수: ") +
+          target.name + "(" + target.symbol + ") " + won(cost) + "어치, 약 " + priceLabel(target) +
+          " (최근 " + cfg.lookbackMonths + "개월 " + (target.mom >= 0 ? "+" : "") + target.mom.toFixed(1) + "%)");
+        logMsg("리밸런싱 실제 매수 주문 접수: " + target.name + "(" + target.symbol + ") " + won(cost) +
+          "어치, 약 " + priceLabel(target) + ". 왜 골랐냐면: 후보 중 최근 " + cfg.lookbackMonths +
+          "개월 수익률이 " + target.mom.toFixed(1) + "%로 상위 " + topN + "위 안에 들고(상대 모멘텀), 0%보다 커서(절대 모멘텀) " +
+          "둘 다 통과했어요. 다음 달 리밸런싱까지 보유해요. (주문번호 " + (res.orderId || cid) + ")");
+        setTimeout(() => syncHoldings(pos), 5000);
+      } catch(e) {
+        logMsg("매수 주문 실패(" + target.symbol + "): " + e.message);
+        notifyError("(실거래) 매수 주문 실패 " + target.name + "(" + target.symbol + "): " + e.message);
+        if (!pend) st.pending.push({ symbol:target.symbol, market:target.market, name:target.name,
+                                      action:"buy", queuedAt:Date.now(), lastAttempt:Date.now() });
+        else pend.lastAttempt = Date.now();
+        buyWaiting = true;
+      }
+    }
+    if (buyWaiting) return;   // 개장/재시도 때 나머지 매수 실행
+    st.lastRebalance = month; st.lastHoldNotify = month; st.pending = [];
+    const noChange = st.changedMonth !== month;
+    logMsg("이번 달(" + month + ") 리밸런싱 완료: 보유 " +
+      (st.positions.length ? st.positions.map(x => x.name).join(", ") : "없음(현금)") +
+      (targets.length < topN ? ". 절대 모멘텀을 통과한 종목이 " + targets.length + "개뿐이라 나머지는 현금이에요." : "."));
+    notifyDiscord(noChange
+      ? "✅ (실거래) 이번 달(" + month + ") 리밸런싱 확인했어요 — 바뀐 것 없이 " +
+        (st.positions.length ? st.positions.map(x => x.name).join(", ") + " 보유 유지해요." : "현금 유지해요.")
+      : "🔁 (실거래) 이번 달(" + month + ") 리밸런싱 완료 — 보유: " +
+        (st.positions.length ? st.positions.map(x => x.name).join(", ") : "없음(현금)") +
+        (targets.length < topN ? " (통과 종목 " + targets.length + "개, 나머지는 현금)" : ""));
+  } finally { liveBusy = false; save(); }
+}
+
+// ---------- 화면 ----------
+function renderScan(scan, statusOrOpen) {
+  const status = normalizeStatus(statusOrOpen);
+  if (!scan.length) { $("scanList").textContent = "살펴볼 종목이 없어요."; return; }
+  const st = curState();
+  const held = new Set(st.positions.map(x => x.symbol));
+  const ranked = rankMomentum(scan);
+  const rankOf = new Map(ranked.map((c,i) => [c.symbol, i+1]));
+  const sorted = [...scan].sort((a,b) => (b.mom ?? -9999) - (a.mom ?? -9999));
+  let html = "<table><tr><th>순위</th><th>종목</th><th>시장</th><th>장 상태</th><th class='r'>지금 가격</th><th class='r'>최근 " +
+    cfg.lookbackMonths + "개월</th><th class='r'>상태</th></tr>";
+  for (const c of sorted) {
+    const open = isMarketOpen(status, c.market);
+    const marketLabel = c.market === "kr" ? "🇰🇷 한국" : "🇺🇸 미국";
+    const openLabel = open ? "<span class='marketOpen'>🟢 열림</span>" : "<span class='marketClosed'>⚪ 닫힘</span>";
+    const pend = pendingOf(st, c.symbol);
+    if (c.error) {
+      html += "<tr><td>-</td><td>" + c.name + " (" + c.symbol + ")</td><td>" + marketLabel + "</td><td>" + openLabel +
+        "</td><td class='r' colspan='2'>시세 못 가져옴</td><td class='r'>" +
+        (pend ? "⏳ 대기 중" : "-") + "</td></tr>";
+      continue;
+    }
+    let mark, cls = "";
+    if (held.has(c.symbol)) mark = "보유 중";
+    else if (pend) { mark = "⏳ 대기 중"; cls = " class='pending'"; }
+    else if (rankOf.get(c.symbol) <= (cfg.maxHoldings || 3) && c.mom > 0) { mark = "⭐ 편입 대상"; cls = " class='signal'"; }
+    else if (rankOf.get(c.symbol) === 1) { mark = "1위지만 0% 이하 → 현금"; cls = " class='pending'"; }
+    else mark = "-";
+    html += "<tr" + cls + "><td>" + (rankOf.get(c.symbol) || "-") + "</td><td>" + c.name + " (" + c.symbol +
+      ")</td><td>" + marketLabel + "</td><td>" + openLabel + "</td><td class='r'>" + priceLabel(c) +
+      "</td><td class='r'>" + (c.mom != null ? (c.mom >= 0 ? "+" : "") + c.mom.toFixed(1) + "%" : "-") +
+      "</td><td class='r'>" + mark + "</td></tr>";
+  }
+  $("scanList").innerHTML = html + "</table>";
+  $("scanNote").textContent =
+    "듀얼 모멘텀: 한 달에 한 번, 최근 " + cfg.lookbackMonths + "개월 수익률 상위 " + (cfg.maxHoldings || 3) + "종목 중 0%보다 오른 종목만 나눠 사요. " +
+    "통과한 게 없으면 전부 팔고 현금으로 기다려요. 리밸런싱 때 장이 닫혀 있으면 대기에 넣어두고 개장하면 실행해요." +
+    (st.lastRebalance ? " 마지막 리밸런싱: " + st.lastRebalance + "." : " 아직 리밸런싱 안 했어요.") +
+    (st.pending.length ? " 지금 대기 중: " + st.pending.map(x => x.name + "(" + x.symbol + ")").join(", ") : "");
+}
+
+function render() {
+  const st = curState();
+  const total = totalWon();
+  $("total").textContent = won(total);
+  $("cashInfo").textContent = "현금 " + won(st.cash) +
+    (st.positions.length ? " · 주식 " + won(total - st.cash) : "");
+  const mStatus = marketStatus();
+  $("positions").innerHTML = st.positions.length ? st.positions.map(p => {
+    const price = lastPrices[p.market + ":" + p.symbol] ?? p.buyPrice;
+    const change = (price / p.buyPrice - 1) * 100;
+    const open = isMarketOpen(mStatus, p.market);
+    let note = open ? "" : " · " + (p.market === "kr" ? "한국장" : "미국장") + " 닫힘";
+    return "📌 " + p.name + "(" + p.symbol + ") " +
+      (p.market === "kr" ? Math.floor(p.shares) + "주" : p.shares.toFixed(4) + "주") +
+      " · 산 가격 " + priceLabel({market:p.market, price:p.buyPrice}) +
+      " · 지금 " + (change >= 0 ? "+" : "") + change.toFixed(1) + "%" + note;
+  }).join("<br>") : "보유 종목 없음";
+  const t = total - st.dayStartTotal;
+  $("today").textContent = signed(t);
+  $("today").className = "mid " + (t >= 0 ? "plus" : "minus");
+  $("realized").textContent = signed(st.realized);
+  $("realized").className = "mid " + (st.realized >= 0 ? "plus" : "minus");
+  $("trades").textContent = st.trades + "번 / " + st.wins + "번";
+  renderLog();
+}
+
+async function checkOnce() {
+  const a = renderMarket();
+  try {
+    // 시간과 상관없이 한국+미국 후보 전부 스캔 (설정이 한국만/미국만이면 그쪽만).
+    // 보유 종목이 설정 밖 시장이어도 가격 갱신을 위해 같이 스캔.
+    const heldMarkets = [...new Set(curState().positions.map(p => p.market))];
+    const all = [...new Set([...a.want, ...heldMarkets])];
+    lastScan = await scanCandidates(all);
+    renderScan(lastScan, a.status);
+    const st = curState();
+    if (st.day !== today()) { st.day = today(); st.dayStartTotal = totalWon(); }
+    if (timer) {
+      // 장이 닫혀 있어도 실행: 신호는 매수 대기에 등록되고, 익절/손절은 열린 시장만 주문
+      if (mode === "live") { if (liveConnected) await liveStep(lastScan, a.status); }
+      else paperStep(lastScan, a.status);
+      renderScan(lastScan, a.status);
+      const ranked = rankMomentum(lastScan);
+      const best = ranked[0];
+      const parts = [];
+      if (st.positions.length)
+        parts.push("보유 중: " + st.positions.map(x => x.name).join(", ") + " (다음 달 리밸런싱까지 보유)");
+      else parts.push("현금 보유 중");
+      if (st.pending.length)
+        parts.push("대기 중: " + st.pending.map(x => x.name).join(", ") + " — 개장하면 자동으로 실행해요");
+      if (best) {
+        const top = ranked.slice(0, cfg.maxHoldings || 3).filter(c => c.mom > 0);
+        parts.push(top.length
+          ? "지금 편입 대상은 " + top.map(c => c.name + " " + (c.mom >= 0 ? "+" : "") + c.mom.toFixed(1) + "%").join(", ")
+          : "지금 1위도 " + best.mom.toFixed(1) + "%라 현금 유지");
+      }
+      parts.push(st.lastRebalance === currentMonthKST()
+        ? "이번 달 리밸런싱은 끝났어요"
+        : "이번 달 리밸런싱을 실행할 거예요");
+      $("status").textContent = parts.join(" · ") + ". 1분마다 확인해요.";
+    }
+    save(); render();
+  } catch(e) {
+    $("status").textContent = "시세를 못 가져왔어요. 인터넷 연결을 확인해주세요. (" + e.message + ")";
+    if (timer) notifyError("시세를 못 가져왔어요. 인터넷 연결을 확인해주세요. (" + e.message + ")");
+  }
+}
+
+function stopRunning(msg, alreadyNotified) {
+  const wasRunning = !!timer;
+  if (timer) { clearInterval(timer); timer = null; }
+  if (wasRunning && !alreadyNotified)
+    notifyDiscord("⏸ (" + modeLabel() + ") 정지했어요." + (msg ? " " + msg : ""));
+  $("startBtn").textContent = "▶ 시작하기";
+  $("startBtn").classList.remove("running");
+  if (msg) $("status").textContent = msg;
+}
+$("startBtn").onclick = () => {
+  if (timer) { stopRunning("멈췄어요. 다시 시작하려면 버튼을 누르세요."); logMsg("멈춤"); }
+  else {
+    if (mode === "live") {
+      if (!liveConnected) { alert("먼저 client_id/client_secret을 넣고 '토스증권 연결 확인하기'를 눌러주세요."); return; }
+      const ok = confirm("⚠️ 실제 돈으로 거래합니다.\n\n" +
+        "한 달에 한 번, 최근 " + cfg.lookbackMonths + "개월 수익률 상위 " + (cfg.maxHoldings || 3) + "종목 중 0%보다 오른 종목만 나눠 사고, 통과한 게 없으면 현금으로 기다려요. 장이 닫혀 있으면 대기에 넣어두고 개장하면 실행해요.\n" +
+        "한 번에 최대 " + won(cfg.maxOrder) + ", 하루 손실 한도 " + won(cfg.dailyLoss) + "이에요.\n\n정말 실거래를 시작할까요?");
+      if (!ok) return;
+    }
+    $("startBtn").textContent = "⏸ 멈추기";
+    $("startBtn").classList.add("running");
+    $("status").textContent = "시작했어요. 종목 살펴보는 중...";
+    logMsg("시작 (" + (mode === "live" ? "실거래" : "모의거래") + ", 시장 " +
+      (cfg.marketMode === "auto" ? "자동" : cfg.marketMode) + ")");
+    notifyDiscord("▶️ (" + modeLabel() + ") 시작했어요. 월 1회 리밸런싱을 확인해요.");
+    checkOnce();
+    timer = setInterval(checkOnce, 60000);
+  }
+  render();
+};
+
+// ---------- 모드 전환 / 실거래 연결 ----------
+function setMode(next) {
+  if (timer) { alert("먼저 멈추기 버튼을 눌러주세요."); return; }
+  if (next === "live") {
+    if (!serverAvailable) { $("liveUnavailable").style.display = "block"; return; }
+    if (!confirm("⚠️ 실거래 모드로 바꿉니다.\n이 모드에서는 실제 돈으로 주문이 나가요.\n\n계속할까요?")) return;
+  }
+  mode = next;
+  $("paperModeBtn").style.background = mode === "paper" ? "#2e7d32" : "#eceff1";
+  $("paperModeBtn").style.color = mode === "paper" ? "#fff" : "#333";
+  $("liveModeBtn").style.background = mode === "live" ? "#c62828" : "#eceff1";
+  $("liveModeBtn").style.color = mode === "live" ? "#fff" : "#333";
+  $("livePanel").style.display = mode === "live" ? "block" : "none";
+  $("modeSub").textContent = mode === "live"
+    ? "💰 실거래 모드예요. 실제 돈으로 주문이 나갑니다. 조심하세요."
+    : "모의거래예요. 가짜 돈으로 연습합니다. 실제 주문은 나가지 않아요.";
+  $("status").textContent = mode === "live" ? "실거래 모드예요. 연결 확인 후 시작하세요." : "모의거래 모드예요.";
+  render();
+}
+$("paperModeBtn").onclick = () => setMode("paper");
+$("liveModeBtn").onclick = () => setMode("live");
+$("liveConnectBtn").onclick = async () => {
+  const clientId = $("live_client_id").value.trim();
+  const clientSecret = $("live_client_secret").value.trim();
+  if (!clientId || !clientSecret) { alert("client_id와 client_secret을 먼저 입력해주세요."); return; }
+  $("liveConnStatus").textContent = "연결 확인 중...";
+  try {
+    const r = await fetch("/api/live/connect", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId, clientSecret }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ok) throw new Error(data.error || ("HTTP " + r.status));
+    liveConnected = true;
+    localStorage.setItem("stockbot_keys", JSON.stringify({ clientId, clientSecret }));
+    $("liveConnStatus").textContent = "✅ 연결됐어요. 계좌 " + (data.account || "") +
+      (data.buyingPowerUsd != null ? ", 미국주식 매수 가능 " + data.buyingPowerUsd + "달러" : "") +
+      (data.buyingPowerKrw != null ? ", 국내주식 매수 가능 " + Number(data.buyingPowerKrw).toLocaleString("ko-KR") + "원" : "") +
+      ". 이제 시작 버튼을 누르면 실거래가 시작돼요.";
+    logMsg("토스증권 연결 확인 완료 (계좌 " + (data.account || "") + ")");
+    notifyDiscord("✅ 토스증권 연결 확인 완료 (계좌 " + (data.account || "") + ")");
+  } catch(e) {
+    liveConnected = false;
+    $("liveConnStatus").textContent = "❌ 연결 실패: " + e.message;
+    notifyError("토스증권 연결 실패: " + e.message);
+  }
+};
+(async () => {
+  try { const keys = JSON.parse(localStorage.getItem("stockbot_keys") || "null");
+    if (keys) { $("live_client_id").value = keys.clientId || ""; $("live_client_secret").value = keys.clientSecret || ""; } } catch(e) {}
+  if (location.protocol.startsWith("http")) {
+    try { const r = await fetch("/api/health"); const data = await r.json();
+      serverAvailable = !!(data && data.live); } catch(e) { serverAvailable = false; }
+  }
+  if (!serverAvailable) $("liveUnavailable").style.display = "block";
+  else checkUpdate(false);   // 새 버전 있으면 배너로 알려줘요 (실패하면 조용히 기존 버전 사용)
+})();
+
+// ---------- 백테스트 ----------
+// 옛 RSI 방식 시뮬레이션 (비교용으로만 남김)
+function simulate(dataBySymbol, days, rsiLine, tp, sl, maxHoldings, ratio) {
+  let cash = cfg.start; const positions = new Map(); let trades = 0, wins = 0;
+  let peak = cfg.start, mdd = 0, final = cfg.start;
+  const priceOf = (sym, day) => { const d = dataBySymbol[sym]; return d.rows[day] || null; };
+  for (const day of days) {
+    for (const [sym, pos] of [...positions]) {
+      const row = priceOf(sym, day); if (!row) continue;
+      const tpP = pos.buyPrice * (1 + tp/100), slP = pos.buyPrice * (1 - sl/100);
+      let sell = null;
+      if (row.low <= slP) sell = slP; else if (row.high >= tpP) sell = tpP;
+      if (sell != null) {
+        const proceeds = pos.shares * sell * fxOf(pos.market) * (1 - feeRate(sym, pos.market, "sell"));
+        if (proceeds > pos.cost) wins++;
+        cash += proceeds; trades++; positions.delete(sym);
+      }
+    }
+    const signals = [];
+    for (const sym of Object.keys(dataBySymbol)) {
+      if (positions.has(sym)) continue;
+      const row = priceOf(sym, day);
+      if (row && row.prevRsi != null && row.rsi != null && row.prevRsi < rsiLine && row.rsi >= rsiLine)
+        signals.push({ sym, rsi: row.rsi, row, market: dataBySymbol[sym].market });
+    }
+    signals.sort((a,b) => a.rsi - b.rsi);
+    const equity = cash + [...positions].reduce((s,[sym,p]) => {
+      const row = priceOf(sym, day); return s + p.shares * (row ? row.close : p.buyPrice) * fxOf(p.market); }, 0);
+    for (const sig of signals) {
+      if (positions.size >= (maxHoldings || cfg.maxHoldings)) break;
+      const spend = Math.min(cash, equity * (ratio || cfg.ratio) / 100);
+      if (spend < 1000) break;
+      let shares, cost;
+      if (sig.market === "kr") {
+        shares = Math.floor(spend / (sig.row.close * (1 + feeRate(sig.sym, "kr", "buy"))));
+        if (shares < 1) continue;
+        cost = shares * sig.row.close * (1 + feeRate(sig.sym, "kr", "buy"));
+      } else {
+        shares = spend * (1 - feeRate(sig.sym, "us", "buy")) / (sig.row.close * cfg.rate);
+        cost = spend;
+      }
+      cash -= cost;
+      positions.set(sig.sym, { shares, buyPrice: sig.row.close, cost, market: sig.market });
+    }
+    final = cash + [...positions].reduce((s,[sym,p]) => {
+      const row = priceOf(sym, day); return s + p.shares * (row ? row.close : p.buyPrice) * fxOf(p.market); }, 0);
+    peak = Math.max(peak, final); mdd = Math.min(mdd, final/peak - 1);
+  }
+  return { final, ret: (final/cfg.start - 1) * 100, trades, wins, mdd: mdd * 100 };
+}
+// 듀얼 모멘텀 시뮬레이션: 월 1회, 최근 N개월 수익률 상위 topN 중 0% 초과인 종목만 슬롯(전체 비율/topN)씩 보유.
+// 한국 종목 1주가 슬롯보다 비싸면 다음 순위로 넘어감 (실제 프로그램과 같은 규칙).
+function simulateDM(dataBySymbol, days, months, topN) {
+  const lb = lookbackDays(months);
+  let cash = cfg.start; const positions = new Map();
+  let trades = 0, wins = 0, cashMonths = 0, partialMonths = 0;
+  let peak = cfg.start, mdd = 0, final = cfg.start, lastMonth = null;
+  const rowAt = (sym, day) => {
+    const rows = dataBySymbol[sym].list;
+    let lo = 0, hi = rows.length - 1, ans = -1;
+    while (lo <= hi) { const mid = (lo+hi)>>1;
+      if (rows[mid].day <= day) { ans = mid; lo = mid+1; } else hi = mid-1; }
+    return ans >= 0 ? { row: rows[ans], idx: ans } : null;
+  };
+  const equityAt = day => cash + [...positions].reduce((sum,[sym,pos]) =>
+    sum + pos.shares * (rowAt(sym, day)?.row.close ?? pos.buyPrice) * fxOf(pos.market), 0);
+  for (const day of days) {
+    const month = day.slice(0,7);
+    if (month !== lastMonth) {
+      lastMonth = month;
+      const ranked = [];
+      for (const sym of Object.keys(dataBySymbol)) {
+        const cur = rowAt(sym, day); if (!cur || cur.idx < lb) continue;
+        if ((Date.parse(day) - Date.parse(cur.row.day)) > 10*864e5) continue;  // 상장 전/데이터 없음 제외
+        const past = dataBySymbol[sym].list[cur.idx - lb].close;
+        ranked.push({ sym, market: dataBySymbol[sym].market, price: cur.row.close,
+                      mom: (cur.row.close / past - 1) * 100 });
+      }
+      ranked.sort((a,b) => b.mom - a.mom);
+      const slot = equityAt(day) * cfg.ratio / 100 / topN;
+      const targets = [];
+      for (const c of ranked) {
+        if (targets.length >= topN) break;
+        if (c.mom <= 0) break;
+        if (c.market === "kr" && c.price * (1 + feeRate(c.sym, "kr", "buy")) > slot) continue;
+        targets.push(c);
+      }
+      if (!targets.length) cashMonths++; else if (targets.length < topN) partialMonths++;
+      const targetSyms = new Set(targets.map(t => t.sym));
+      for (const [sym, pos] of [...positions]) {
+        if (targetSyms.has(sym)) continue;
+        const price = rowAt(sym, day)?.row.close ?? pos.buyPrice;
+        const proceeds = pos.shares * price * fxOf(pos.market) * (1 - feeRate(sym, pos.market, "sell"));
+        if (proceeds > pos.cost) wins++;
+        cash += proceeds; trades++; positions.delete(sym);
+      }
+      for (const t of targets) {
+        if (positions.has(t.sym)) continue;
+        const use = Math.min(cash, slot);
+        if (use < 1000) continue;
+        let shares, cost;
+        if (t.market === "kr") {
+          shares = Math.floor(use / (t.price * (1 + feeRate(t.sym, "kr", "buy"))));
+          if (shares < 1) continue;
+          cost = shares * t.price * (1 + feeRate(t.sym, "kr", "buy"));
+        } else {
+          shares = use * (1 - feeRate(t.sym, "us", "buy")) / (t.price * cfg.rate);
+          cost = use;
+        }
+        cash -= cost;
+        positions.set(t.sym, { shares, buyPrice: t.price, cost, market: t.market });
+      }
+    }
+    final = equityAt(day);
+    peak = Math.max(peak, final); mdd = Math.min(mdd, final/peak - 1);
+  }
+  return { final, ret:(final/cfg.start-1)*100, trades, wins, mdd:mdd*100, cashMonths, partialMonths };
+}
+// SPY 그냥 보유 시뮬레이션 (비교용): 시작할 때 전체 비율만큼 사서 끝까지 보유
+function simulateHold(dataBySymbol, days, symbol) {
+  const d = dataBySymbol[symbol];
+  if (!d) return { final: cfg.start, ret: 0, trades: 0, wins: 0, mdd: 0 };
+  const first = d.list.find(r => r.day >= days[0]) || d.list[0];
+  const spend = cfg.start * cfg.ratio / 100;
+  const shares = spend * (1 - feeRate(symbol, d.market, "buy")) / (first.close * fxOf(d.market));
+  const cash = cfg.start - spend;
+  let peak = cfg.start, mdd = 0, final = cfg.start;
+  for (const day of days) {
+    const rows = d.list; let lo = 0, hi = rows.length - 1, ans = -1;
+    while (lo <= hi) { const mid = (lo+hi)>>1;
+      if (rows[mid].day <= day) { ans = mid; lo = mid+1; } else hi = mid-1; }
+    if (ans >= 0) final = cash + shares * rows[ans].close * fxOf(d.market);
+    peak = Math.max(peak, final); mdd = Math.min(mdd, final/peak - 1);
+  }
+  return { final, ret:(final/cfg.start-1)*100, trades:0, wins:0, mdd:mdd*100 };
+}
+$("backtestBtn").onclick = async () => {
+  $("status").textContent = "2020년부터 데이터 가져오는 중... (종목이 많아서 조금 걸려요)";
+  $("backtestResult").innerHTML = "";
+  try {
+    const markets = cfg.marketMode === "kr" ? ["kr"] : cfg.marketMode === "us" ? ["us"] : ["kr","us"];
+    const cands = markets.flatMap(candidatesFor);
+    const dataBySymbol = {};
+    await Promise.all(cands.map(async c => {
+      const { rows } = await fetchChart(c.yahoo, "max");
+      const rsis = rsiSeries(rows.map(r => r.close));
+      const map = {};
+      rows.forEach((r,i) => map[r.day] = { ...r, rsi: rsis[i], prevRsi: i ? rsis[i-1] : null });
+      dataBySymbol[c.symbol] = { market: c.market, rows: map, list: rows };
+    }));
+    const allDays = [...new Set(Object.values(dataBySymbol).flatMap(d => Object.keys(d.rows)))].sort();
+    const days = allDays.filter(d => d >= "2020-01-01");   // 2020~2026 평가 (하락장 포함, 앞 데이터는 모멘텀 계산용)
+    const topN = cfg.maxHoldings || 3;
+    const dm = (m, n) => simulateDM(dataBySymbol, days, m, n);
+    const rowsOut = [
+      { label:"듀얼 모멘텀 6개월 · 상위 3종목 분산", cur: cfg.lookbackMonths === 6 && topN === 3, ...dm(6,3) },
+      { label:"듀얼 모멘텀 6개월 · 상위 2종목", cur: cfg.lookbackMonths === 6 && topN === 2, ...dm(6,2) },
+      { label:"듀얼 모멘텀 6개월 · 1종목 몰빵", cur: cfg.lookbackMonths === 6 && topN === 1, ...dm(6,1) },
+      { label:"듀얼 모멘텀 3개월 · 상위 3종목", cur: cfg.lookbackMonths === 3 && topN === 3, ...dm(3,3) },
+      { label:"듀얼 모멘텀 12개월 · 상위 3종목", cur: cfg.lookbackMonths === 12 && topN === 3, ...dm(12,3) },
+      { label:"SPY 그냥 보유 (전체 " + cfg.ratio + "% 사서 끝까지)", cur:false,
+        ...simulateHold(dataBySymbol, days, "SPY") },
+    ];
+    let html = "<div class='card'><div class='label' style='text-align:left;font-weight:bold;color:#444'>" +
+      "2020~2026년 시험 결과 (" + days[0] + " ~ " + days[days.length-1] + ", ETF 후보 " + cands.length +
+      "종목, 월 1회 리밸런싱, 전체 " + cfg.ratio + "% 투자)</div>" +
+      "<table><tr><th>방식</th><th class='r'>" + won(cfg.start) + "이</th><th class='r'>수익률</th><th class='r'>매도</th><th class='r'>최대 하락</th></tr>";
+    for (const c of rowsOut) {
+      html += "<tr" + (c.cur ? " class='signal'" : "") + "><td>" + c.label + (c.cur ? " ← 지금 설정" : "") +
+        "</td><td class='r'>" + won(c.final) +
+        "</td><td class='r'>" + (c.ret >= 0 ? "+" : "") + c.ret.toFixed(1) + "%</td><td class='r'>" + c.trades +
+        "번</td><td class='r'>" + c.mdd.toFixed(1) + "%</td></tr>";
+    }
+    const cur = rowsOut.find(c => c.cur) || rowsOut[0];
+    html += "</table><div class='label' style='text-align:left;margin-top:8px'>" +
+      "⚠️ 과거 결과일 뿐이에요. 개별 종목을 빼고 ETF만으로 시험해서 생존자 편향은 줄었지만, " +
+      "후보와 기간을 지금 정한 시험이라 앞으로 이렇게 된다는 보장은 없어요. " +
+      "이 기간엔 상위 3종목 분산이 SPY 보유보다 수익은 낮고 최대 하락만 조금 작았어요. " +
+      "지금 설정 방식은 현금으로 피한 달이 " + (cur.cashMonths ?? 0) + "번 있었어요. " +
+      "한국 ETF는 1주 단위 제약(슬롯보다 비싸면 제외)과 수수료를 반영했고, 환율은 고정, 배당·이자는 빠져 있어요" +
+      "(그래서 SPY 보유와 단기채 수익이 실제보다 낮게 나와요). " +
+      "한국 ETF 2종목(TIGER 미국S&P500, KODEX 미국S&P500TR)은 상장 이후부터만 편입 가능했고, " +
+      "SPY와 한국 미국S&P500 ETF처럼 같은 지수를 따르는 후보가 겹쳐 있어 분산 효과가 줄어들 수 있어요.</div></div>";
+    $("backtestResult").innerHTML = html;
+    logMsg("2020~2026년 시험: " + cur.label + " → " + won(cfg.start) + "이 " + won(cur.final) +
+      " (" + (cur.ret>=0?"+":"") + cur.ret.toFixed(1) + "%, 최대 하락 " + cur.mdd.toFixed(1) +
+      "%). ETF만으로 한 과거 시험일 뿐, 수익 보장은 아니에요.");
+    $("status").textContent = "시험 끝났어요. 아래 표를 보세요.";
+  } catch(e) {
+    $("status").textContent = "시험 실패: 시세를 못 가져왔어요. (" + e.message + ")";
+  }
+};
+
+// ---------- 업데이트 확인 ----------
+// exe로 열었을 때만 서버를 통해 고정된 업데이트 주소에서 새 버전을 확인해요.
+// 확인이 실패하면 기존 버전으로 그대로 동작해요.
+async function checkUpdate(manual) {
+  const statusEl = $("updateStatus");
+  if (!serverAvailable) {
+    if (manual) statusEl.textContent = "업데이트 확인은 주식자동매매.exe로 열었을 때만 돼요.";
+    return;
+  }
+  if (manual) statusEl.textContent = "업데이트 확인 중...";
+  try {
+    const r = await fetch("/api/update-check");
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ok) throw new Error("HTTP " + r.status);
+    if (data.updateAvailable) {
+      const banner = $("updateBanner");
+      banner.style.display = "block";
+      banner.innerHTML = "🆕 <b>새 버전 " + data.latest + "이 나왔어요.</b> (지금 버전 " + data.current + ")" +
+        (data.notes ? "<br>" + data.notes.replace(/</g, "&lt;") : "") +
+        (data.htmlUpdated ? "<br>새 화면 파일을 받아왔어요. 새로고침하면 적용돼요." : "") +
+        (data.downloadUrl
+          ? '<br><a href="' + data.downloadUrl + '" target="_blank" rel="noopener">' +
+            '<button class="smallbtn" style="background:#1565c0;color:#fff">⬇️ 새 버전 다운로드</button></a>' +
+            "<br>다운로드한 새 exe로 기존 파일을 바꿔주세요. (실행 중인 exe는 스스로 교체할 수 없어요)"
+          : "");
+      if (manual) statusEl.textContent = "새 버전 " + data.latest + "이 있어요. 위쪽 안내를 보세요.";
+      if (localStorage.getItem("stockbot_update_notified") !== data.latest) {
+        localStorage.setItem("stockbot_update_notified", data.latest);
+        notifyDiscord("🆕 새 버전 " + data.latest + "이 나왔어요. (지금 버전 " + data.current + ") 프로그램 화면에서 다운로드할 수 있어요.");
+      }
+    } else if (manual) {
+      statusEl.textContent = !data.manifestConfigured
+        ? "업데이트 확인 주소가 아직 설정되지 않았어요. 지금 버전은 " + data.current + "이에요."
+        : data.error ? data.error + " 기존 버전으로 그대로 동작해요."
+        : "최신 버전이에요. (" + data.current + ")";
+    }
+  } catch(e) {
+    if (manual) statusEl.textContent = "업데이트 확인 실패: " + e.message + " 기존 버전으로 그대로 동작해요.";
+  }
+}
+$("updateCheckBtn").onclick = () => checkUpdate(true);
+
+// ---------- 설정 ----------
+function fillCfgInputs() {
+  $("cfg_market").value = cfg.marketMode;
+  $("cfg_us_candidates").value = cfg.usCandidates;
+  $("cfg_kr_candidates").value = cfg.krCandidates;
+  $("cfg_lookback").value = String(cfg.lookbackMonths);
+  $("cfg_topn").value = String(cfg.maxHoldings || 3);
+  $("cfg_start").value = cfg.start; $("cfg_ratio").value = cfg.ratio;
+  $("cfg_rate").value = cfg.rate; $("cfg_maxorder").value = cfg.maxOrder;
+  $("cfg_dailyloss").value = cfg.dailyLoss;
+  $("cfg_discord_webhook").value = cfg.discordWebhook || "";
+}
+$("discordTestBtn").onclick = async () => {
+  const url = $("cfg_discord_webhook").value.trim();
+  if (!url) { $("discordTestStatus").textContent = "먼저 웹훅 URL을 넣어주세요. 비워두면 알림 없이 동작해요."; return; }
+  $("discordTestStatus").textContent = "테스트 알림 보내는 중...";
+  try {
+    const r = await sendDiscord("🔔 테스트 알림이에요. 이 메시지가 보이면 디스코드 알림이 잘 연결된 거예요.", url);
+    if (!r.ok) throw new Error(r.error || "보내지 못했어요.");
+    cfg.discordWebhook = url; save();   // 테스트 성공한 URL은 바로 저장
+    $("discordTestStatus").textContent = r.unconfirmed
+      ? "보냈어요. 디스코드 채널에서 왔는지 확인해주세요. (html 파일로 열면 도착 확인까지는 안 돼요)"
+      : "✅ 보냈어요. 디스코드 채널을 확인해주세요. URL도 저장했어요.";
+    logMsg("디스코드 테스트 알림 전송" + (r.unconfirmed ? " (도착 확인 불가)" : " 완료"));
+  } catch(e) {
+    $("discordTestStatus").textContent = "❌ 보내지 못했어요: " + e.message;
+  }
+};
+$("saveCfgBtn").onclick = () => {
+  cfg = { cfgV:5, marketMode: $("cfg_market").value,
+    usCandidates: $("cfg_us_candidates").value.trim() || DEFAULT_CFG.usCandidates,
+    krCandidates: $("cfg_kr_candidates").value.trim() || DEFAULT_CFG.krCandidates,
+    maxHoldings: Math.min(3, Math.max(1, +$("cfg_topn").value || 3)), lookbackMonths: +$("cfg_lookback").value || 6,
+    start: +$("cfg_start").value || 100000, ratio: +$("cfg_ratio").value || 90,
+    rsiLine: 25, tp: 5, sl: 2, rate: +$("cfg_rate").value || 1450,
+    maxOrder: +$("cfg_maxorder").value || 50000, dailyLoss: +$("cfg_dailyloss").value || 10000,
+    discordWebhook: $("cfg_discord_webhook").value.trim() };
+  save(); fillCfgInputs(); renderMarket(); checkOnce();
+  $("status").textContent = "설정 저장했어요. 시작 돈은 '처음부터 다시 시작'을 눌러야 적용돼요.";
+};
+$("resetBtn").onclick = () => {
+  if (!confirm("돈과 기록을 처음 상태로 되돌릴까요? (지금 모드만 초기화돼요)")) return;
+  if (mode === "live") liveState = freshState(); else state = freshState();
+  save(); render();
+  logMsg("처음부터 다시 시작 (" + won(cfg.start) + ")");
+};
+
+fillCfgInputs();
+$("appVersion").textContent = APP_VERSION;
+renderMarket();
+render();
+checkOnce();  // 열자마자 시장 상태와 후보 종목 모멘텀 순위만 보여주기 (매매는 시작 버튼 후)
+setInterval(renderMarket, 60000);
+
+// 테스트용 (화면 동작에는 영향 없음)
+window.__stockbot = { marketStatus, activeMarkets, watchedMarkets, isMarketOpen, nextOpening,
+  nextOpeningFor, rankMomentum, pickTargets, candidatesFor, simulate, simulateDM, simulateHold, scanCandidates,
+  paperStep, liveStep, queuePending, rsiSeries, currentMonthKST,
+  notifyDiscord, notifyError, sendDiscord, isDiscordWebhookUrl,
+  getState: () => state, getLiveState: () => liveState, getCfg: () => cfg,
+  setPrices: obj => { lastPrices = obj; } };
+</script>
+</body>
+</html>
