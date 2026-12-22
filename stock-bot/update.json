@@ -1,6 +1,6 @@
 {
-  "version": "2026.12.23.3",
-  "notes": "실제 잔고 크게 표시(총자산·주식·원화·달러) + 시장 뉴스 헤드라인과 방향 코멘트(참고용, 매매는 규칙대로). 뉴스 기능은 새 exe가 필요해요.",
+  "version": "2026.12.23.4",
+  "notes": "판단 주기를 월 1회에서 1분마다로 변경. 매매는 종목 구성이 바뀔 때만 하고 같은 종목은 24시간 쿨다운. 현금 보유 중에도 1분마다 다시 판단해요.",
   "htmlUrl": "https://raw.githubusercontent.com/brother-jong/html/main/stock-bot/app.html",
-  "htmlSha256": "f0d702653245600b6f7dcd535194416f0b4c76806df6908236c3bedc1424e408"
+  "htmlSha256": "70f79c238336e33e185c29ea6c63f13233d745a92109f5f447332843f6115e9d"
 }
