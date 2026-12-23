@@ -32,7 +32,9 @@ textarea{width:100%;min-height:150px;border:1px solid #ccd5e6;border-radius:12px
 
 <section class="card" id="negoCard" hidden><h2>부동산에 그대로 보내는 일본어</h2>
 <textarea id="nego" readonly></textarea>
-<div class="row"><button class="ghost" onclick="copyNego()">문구 복사</button></div></section>
+<div class="row"><button class="ghost" onclick="copyNego()">문구 복사</button></div>
+<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700;font-size:14px;color:#2457e6">한국어 번역 보기 (뭘 보내는지 확인용)</summary>
+<p id="negoKo" style="white-space:pre-wrap;font-size:14px;line-height:1.65;color:#3d4a63;background:#fbfcff;border:1px solid #e2e7f2;border-radius:12px;padding:12px"></p></details></section>
 
 <section class="card"><h2>일본 이사 준비</h2><div class="slot">제휴 링크 자리 (해외송금 · eSIM · 이사/가구) — 반응 확인 후 연결 예정</div></section>
 <p class="note">이 도구는 법률·중개 자문이 아닌 일반 시세 기준 참고 도구입니다. 지역·건물·계약 조건에 따라 적정 범위는 달라질 수 있으니, 최종 계약 전 견적서 항목을 부동산에 직접 확인하세요.</p>
@@ -89,16 +91,23 @@ function calc(){
  $("save").textContent=yen(excess);
  const label={ok:"정상",warn:"주의",bad:"협상 권장"};
  $("items").innerHTML=rows.map(r=>`<div class="item"><div><b>${r.name}</b> <span class="badge ${r.level}">${label[r.level]}</span><p>${r.msg}</p></div><div class="amt">${yen(r.amt)}</div></div>`).join("");
- const asks=[];
+ const asks=[],asksKo=[];
  if(rent>0&&v.broker>brokerStd)asks.push(`ご提示いただいた仲介手数料（${yen(v.broker)}）について確認させてください。宅建業法上の原則は賃料の0.5ヶ月分＋消費税と承知しておりますが、今回の金額となる経緯（媒介契約前の事前承諾の有無）をご説明いただけますでしょうか。0.5ヶ月分＋消費税へのご相談が可能かも合わせてお伺いできますと幸いです。`);
+ asksKo.push(`제시해주신 중개수수료(${yen(v.broker)})에 대해 확인 부탁드립니다. 법상 원칙은 월세 0.5개월분+소비세로 알고 있는데, 이번 금액이 된 경위(매개 계약 전 사전 승낙 여부)를 설명해주실 수 있을까요? 0.5개월분+소비세로 상담 가능한지도 함께 여쭙습니다.`);
  if(v.deposit>rent&&rent>0)asks.push(`敷金（${yen(v.deposit)}）について、賃料${(v.deposit/rent).toFixed(1)}ヶ月分となる理由と、退去時の精算条件を確認させてください。`);
+ asksKo.push(`시키킹(${yen(v.deposit)})이 월세 ${(v.deposit/rent).toFixed(1)}개월분이 되는 이유와, 퇴거 시 정산 조건을 확인 부탁드립니다.`);
  if(v.keymoney>rent&&rent>0)asks.push(`礼金（${yen(v.keymoney)}）について、減額のご相談は可能でしょうか。`);
+ asksKo.push(`레이킹(${yen(v.keymoney)}) 감액 상담이 가능할까요?`);
  if(v.guarantee>base*.5)asks.push(`保証料（${yen(v.guarantee)}）の料率の根拠と、更新時の追加費用を確認させてください。`);
+ asksKo.push(`보증료(${yen(v.guarantee)}) 요율의 근거와 갱신 시 추가 비용을 확인 부탁드립니다.`);
  if(v.option>0)asks.push(`お見積書に記載の任意オプション（消臭・抗菌施工／24時間サポート等、合計${yen(v.option)}）は任意でしょうか。もし可能であれば、こちらを外した条件でお見積りを再作成いただけますでしょうか。`);
+ asksKo.push(`견적서의 선택 옵션(소취·항균 시공/24시간 서포트 등, 합계 ${yen(v.option)})은 선택 사항인가요? 가능하면 이걸 뺀 조건으로 견적을 다시 만들어주실 수 있을까요?`);
  if(v.insurance>25000||v.key>22000)asks.push(`火災保険（${yen(v.insurance)}）について、同等補償の個人加入（持ち込み）は可能でしょうか。また、鍵交換費用（${yen(v.key)}）は必須か、貸主様ご負担での相談余地があるか確認させてください。`);
- if(!asks.length)asks.push("初期費用の内訳について、任意の項目があれば教えてください。");
+ asksKo.push(`화재보험(${yen(v.insurance)})은 같은 보장의 개인 가입으로 대체 가능한가요? 또 열쇠교환비(${yen(v.key)})는 필수인지, 집주인 부담 상담 여지가 있는지 확인 부탁드립니다.`);
+ if(!asks.length){asks.push("初期費用の内訳について、任意の項目があれば教えてください。");asksKo.push("초기비용 내역 중 선택 항목이 있으면 알려주세요.");}
  $("nego").value=`お世話になっております。初期費用の見積もりについて確認させてください。
 ${asks.map(a=>"・"+a).join("\n")}\nお手数ですが、ご確認よろしくお願いいたします。`;
+ $("negoKo").textContent=`안녕하세요. 초기비용 견적에 대해 확인 부탁드립니다.\n${asksKo.map(a=>"・"+a).join("\n")}\n번거로우시겠지만 확인 부탁드립니다.`;
  $("result").scrollIntoView({behavior:"smooth"});
 }
 async function copyNego(){try{await navigator.clipboard.writeText($("nego").value);}catch(e){const t=$("nego");t.focus();t.select();document.execCommand("copy");}alert("복사했어요. 부동산 메일·LINE에 붙여넣으세요.");}
