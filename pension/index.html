@@ -1,0 +1,20 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>일본 연금 탈퇴일시금 계산기</title><style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;background:#f4f6fb;color:#172033}main{max-width:760px;margin:auto;padding:20px 16px 48px}h1{font-size:28px;line-height:1.25;margin:12px 0 6px}.sub{color:#5b657a;margin:0 0 18px;line-height:1.55}.card{background:#fff;border:1px solid #e2e7f2;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 8px 28px #1b2a4a12}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.grid{grid-template-columns:1fr}}label{font-size:13px;font-weight:700;color:#3d4a63;display:block}small{display:block;font-weight:400;color:#7a8499;margin-top:2px}input,select{width:100%;margin-top:6px;padding:12px;border:1px solid #ccd5e6;border-radius:11px;font-size:17px;background:#fbfcff}button{border:0;border-radius:12px;padding:13px 16px;font-weight:800;font-size:15px;cursor:pointer}.primary{background:#2457e6;color:#fff;width:100%;margin-top:14px}.total{font-size:32px;font-weight:900}.badge{display:inline-block;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:800}.ok{background:#e6f7ec;color:#14743c}.warn{background:#fff3d6;color:#8a5a00}.bad{background:#ffe7e7;color:#b42318}.item{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #edf0f7}.item p{margin:3px 0 0;color:#68738a;font-size:13px;line-height:1.45}.amt{white-space:nowrap;font-weight:800}.note{font-size:12px;color:#7a8499;line-height:1.6}.slot{border:1.5px dashed #c6cfe2;border-radius:12px;padding:14px;color:#7a8499;text-align:center;font-size:13px}textarea{width:100%;min-height:130px;border:1px solid #ccd5e6;border-radius:12px;padding:12px;font:inherit;line-height:1.6;background:#fbfcff}.ghost{background:#edf1fb;color:#2457e6}</style></head><body><main><h1>일본 연금 탈퇴일시금 계산기</h1><p class="sub">귀국할 때 돌려받는 연금, 대략 얼마인지 계산해요.</p><section class="card"><div class="grid" id="fields"></div><button class="primary" onclick="calc()">탈퇴일시금 계산하기</button><p class="note">일본에서 후생연금·국민연금을 낸 기간과 평균 월급으로 대략 계산해요. 귀국 후 2년 안에 신청해야 해요.</p></section>
+<section class="card" id="result" hidden><div id="verdict"></div><div class="total" id="total"></div><p class="note" id="krw"></p><div id="items"></div></section>
+<section class="card"><h2>귀국 준비</h2><div class="slot">제휴 링크 자리 (해외송금 · 귀국 이사) — 반응 확인 후 연결 예정</div></section><p class="note">일반 기준 참고 도구예요. 회사·지역·계약 조건에 따라 달라질 수 있으니 최종 확인은 회사·부동산·기관에 직접 하세요.</p></main><script>const F=[["months","연금 낸 기간 (개월)","후생연금+국민연금 합쳐서",24],["salary","평균 월급 (엔)","보너스 포함 월평균",250000],["rate","환율 (100엔 = ?원)","직접 수정 가능",830]];
+const $=id=>document.getElementById(id);
+$("fields").innerHTML=F.map(([id,l,h,v])=>`<label>${l}<small>${h}</small><input id="${id}" type="number" inputmode="numeric" min="0" value="${v}"></label>`).join("");
+const yen=n=>"¥"+Math.round(n).toLocaleString("ja-JP");
+function calc(){const v={};F.forEach(([id])=>v[id]=Math.max(0,+$(id).value||0));
+const table=[[6,0.5],[12,1.1],[18,1.6],[24,2.2],[30,2.7],[36,3.2],[42,3.8],[48,4.3],[54,4.8],[60,5.5]];
+let coef=0;for(const [m,c] of table){if(v.months>=m)coef=c;}
+const gross=v.salary*coef; const tax=gross*0.2042; const net=gross-tax;
+$("result").hidden=false;
+$("verdict").innerHTML=v.months>=6?'<span class="badge ok">신청 가능 기간</span>':'<span class="badge bad">6개월 미만은 대상 아님</span>';
+$("total").textContent="예상 수령 "+yen(net);
+$("krw").textContent="약 "+Math.round(net*v.rate/100).toLocaleString("ko-KR")+"원 (입력 환율 기준)";
+$("items").innerHTML=[
+["계산 기준",yen(gross),`평균 월급 × 지급률 ${coef} (낸 기간 ${v.months}개월 기준, 60개월이 상한)`],
+["원천징수 세금 (20.42%)",yen(tax),"먼저 떼고 들어와요. 일본에 납세관리인을 두면 이 세금도 환급 신청할 수 있어요."],
+["실제 입금 예상",yen(net),"귀국 후 신청하면 보통 2~4개월 뒤 한국 계좌로 들어와요."]]
+.map(([n,a,m])=>`<div class="item"><div><b>${n}</b><p>${m}</p></div><div class="amt">${a}</div></div>`).join("");
+$("result").scrollIntoView({behavior:"smooth"});}</script></body></html>
