@@ -1,0 +1,116 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>일본 월세 초기비용 바가지 체커</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;background:#f4f6fb;color:#172033}
+main{max-width:760px;margin:auto;padding:20px 16px 48px}h1{font-size:28px;line-height:1.25;margin:12px 0 6px}.sub{color:#5b657a;margin:0 0 18px;line-height:1.55}
+.card{background:#fff;border:1px solid #e2e7f2;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 8px 28px #1b2a4a12}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.grid{grid-template-columns:1fr}}
+label{font-size:13px;font-weight:700;color:#3d4a63;display:block}small{display:block;font-weight:400;color:#7a8499;margin-top:2px}
+input{width:100%;margin-top:6px;padding:12px;border:1px solid #ccd5e6;border-radius:11px;font-size:17px;background:#fbfcff}
+button{border:0;border-radius:12px;padding:13px 16px;font-weight:800;font-size:15px;cursor:pointer}.primary{background:#2457e6;color:#fff;width:100%;margin-top:14px}
+.ghost{background:#edf1fb;color:#2457e6}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.total{font-size:34px;font-weight:900;letter-spacing:-.02em}.krw{color:#5b657a;margin-top:2px}
+.badge{display:inline-block;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:800}.ok{background:#e6f7ec;color:#14743c}.warn{background:#fff3d6;color:#8a5a00}.bad{background:#ffe7e7;color:#b42318}
+.item{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #edf0f7}.item:last-child{border:0}.item p{margin:3px 0 0;color:#68738a;font-size:13px;line-height:1.45}.amt{white-space:nowrap;font-weight:800}
+textarea{width:100%;min-height:150px;border:1px solid #ccd5e6;border-radius:12px;padding:12px;font:inherit;line-height:1.6;background:#fbfcff}
+.slot{border:1.5px dashed #c6cfe2;border-radius:12px;padding:14px;color:#7a8499;text-align:center;font-size:13px}
+.note{font-size:12px;color:#7a8499;line-height:1.6}.save{font-size:20px;font-weight:900;color:#b42318}
+</style></head><body><main>
+<h1>일본 월세 초기비용<br>바가지 체커</h1>
+<p class="sub">매물표 숫자만 넣으면 총 초기비용과 항목별 판정, 절약 가능 금액, 부동산에 보낼 일본어 문구까지 만들어 드려요.</p>
+
+<section class="card"><div class="grid" id="fields"></div>
+<button class="primary" onclick="calc()">초기비용 체크하기</button>
+<p class="note">금액은 모두 엔(¥)으로 입력하세요. 첫 달 월세·관리비는 총액에 자동으로 더합니다. 환율은 직접 수정할 수 있어요.</p></section>
+
+<section class="card" id="result" hidden>
+<div id="verdict"></div><div class="total" id="total"></div><div class="krw" id="krw"></div>
+<p>예상 절약 가능 금액 <span class="save" id="save"></span></p>
+<div id="items"></div>
+<div class="row"><button class="ghost" onclick="saveImage()">결과 이미지 저장</button></div>
+</section>
+
+<section class="card" id="negoCard" hidden><h2>부동산에 그대로 보내는 일본어</h2>
+<textarea id="nego" readonly></textarea>
+<div class="row"><button class="ghost" onclick="copyNego()">문구 복사</button></div></section>
+
+<section class="card"><h2>일본 이사 준비</h2><div class="slot">제휴 링크 자리 (해외송금 · eSIM · 이사/가구) — 반응 확인 후 연결 예정</div></section>
+<p class="note">이 도구는 법률·중개 자문이 아닌 일반 시세 기준 참고 도구입니다. 지역·건물·계약 조건에 따라 적정 범위는 달라질 수 있으니, 최종 계약 전 견적서 항목을 부동산에 직접 확인하세요.</p>
+</main>
+<script>
+const F=[
+["rent","家賃 월세","예: 70000",70000],["mgmt","管理費 관리비","월 관리비",5000],
+["deposit","敷金 시키킹","집주인에게 맡기는 보증금. 나갈 때 청소·수리비를 빼고 돌려받아요",70000],["keymoney","礼金 레이킹","집주인에게 주는 사례금. 돌려받지 못하는 돈이에요",70000],
+["broker","仲介手数料 중개수수료","원칙은 월세 0.5개월분+소비세, 사전 승낙 시 1개월분+소비세까지",38500],
+["guarantee","保証料 보증회사비","통상 월세+관리비의 30~100%",37500],
+["insurance","火災保険 화재보험","보통 2년 계약 기준",18000],["key","鍵交換 열쇠교환","",16500],
+["option","任意オプション 선택 옵션","消臭·抗菌·24hサポート 등 합계",0],
+["rate","환율 (100엔 = ?원)","직접 수정 가능",830]];
+const $=id=>document.getElementById(id);
+$("fields").innerHTML=F.map(([id,label,hint,v])=>`<label>${label}<small>${hint}</small><input id="${id}" type="number" inputmode="numeric" min="0" value="${v}"></label>`).join("");
+let brokerManual=false,lastRent=70000;
+$("broker").addEventListener("input",()=>brokerManual=true);
+$("rent").addEventListener("input",e=>{const r=Math.max(0,+e.target.value||0);if(!brokerManual)$("broker").value=Math.round(r*0.55);lastRent=r;});
+const yen=n=>"¥"+Math.round(n).toLocaleString("ja-JP");
+let last=null;
+function calc(){
+ const v={};F.forEach(([id])=>v[id]=Math.max(0,+$ (id).value||0));
+ const rent=v.rent, base=v.rent+v.mgmt;
+ const rows=[];let excess=0;
+ const add=(name,amt,level,msg,save=0)=>{rows.push({name,amt,level,msg});excess+=save};
+ add("첫 달 월세+관리비",base,"ok","총 초기비용에 포함했어요.");
+ add("敷金 시키킹",v.deposit, rent>0&&v.deposit>rent*2?"bad":rent>0&&v.deposit>rent?"warn":"ok",
+   rent<=0?"월세를 입력하면 개월수로 비교할 수 있어요.":v.deposit>rent?`월세 ${(v.deposit/rent).toFixed(1)}개월분이에요. 지역 시세와 퇴거 시 정산 조건을 확인하세요.`:"월세 1개월분 이하예요.");
+ add("礼金 레이킹",v.keymoney, rent>0&&v.keymoney>rent*2?"bad":rent>0&&v.keymoney>rent?"warn":"ok",
+   rent>0&&v.keymoney>rent?"월세 1개월분을 넘어요. 레이킹 없는 매물과 비교하거나 감액을 상담해 보세요.":"월세 1개월분 이하예요. 레이킹은 돌려받지 못하는 사례금이에요.");
+ const brokerStd=rent*0.55, brokerCap=rent*1.1;
+ add("仲介手数料 중개수수료",v.broker, rent>0&&v.broker>brokerCap?"bad":rent>0&&v.broker>brokerStd?"warn":"ok",
+   rent<=0?"월세를 입력하면 원칙(0.5개월분+소비세)과 비교할 수 있어요.":v.broker>brokerCap?`사전 승낙이 있어도 가능한 상한(월세 1개월분+소비세 ${yen(brokerCap)})을 넘어요. 근거를 확인하세요.`:v.broker>brokerStd?`원칙인 0.5개월분+소비세(${yen(brokerStd)})를 넘어요. 매개 계약 전 사전 승낙이 있었는지 확인하고, 원칙 금액으로 상담해 보세요.`:"원칙인 월세 0.5개월분+소비세 이내예요.",
+   rent>0?Math.max(0,v.broker-brokerStd):0);
+ add("保証料 보증회사비",v.guarantee, v.guarantee>base?"bad":v.guarantee>base*.5?"warn":"ok",
+   v.guarantee>base?"월세+관리비의 100%를 넘어요. 요율 근거를 확인하세요.":v.guarantee>base*.5?"월세+관리비의 50%를 넘어 통상 범위의 높은 쪽이에요. 요율 근거와 갱신 시 추가 요금을 확인하세요.":"통상 범위(30~100%)의 낮은 쪽이에요. 갱신 시 추가 요금도 확인하세요.",
+   Math.max(0,v.guarantee-base));
+ add("火災保険 화재보험",v.insurance, v.insurance>35000?"bad":v.insurance>25000?"warn":"ok",
+   v.insurance>25000?"2년 기준으로는 높은 편이에요. 본인이 직접 가입해도 되는지 확인하세요.":"일반적인 범위예요.",
+   Math.max(0,v.insurance-25000));
+ add("鍵交換 열쇠교환",v.key, v.key>22000?"warn":"ok",
+   v.key>22000?"높은 편이에요. 실제 교환 여부와 내역을 확인하세요.":"일반적인 범위예요.",
+   Math.max(0,v.key-22000));
+ add("任意オプション 선택 옵션",v.option, v.option>0?"warn":"ok",
+   v.option>0?"消臭·抗菌·24hサポート 등은 선택인 경우가 많아요. 빼도 되는지 확인하면 전액 절약 가능해요.":"선택 옵션이 없어요.",
+   v.option);
+ const total=base+v.deposit+v.keymoney+v.broker+v.guarantee+v.insurance+v.key+v.option;
+ const bad=rows.filter(r=>r.level==="bad").length, warn=rows.filter(r=>r.level==="warn").length;
+ last={v,rows,total,excess,bad,warn};
+ $("result").hidden=false;$("negoCard").hidden=false;
+ $("verdict").innerHTML=bad?`<span class="badge bad">협상 권장 ${bad}건</span>`:warn?`<span class="badge warn">주의 ${warn}건</span>`:`<span class="badge ok">정상 범위</span>`;
+ $("total").textContent=yen(total);
+ $("krw").textContent="약 "+Math.round(total*v.rate/100).toLocaleString("ko-KR")+"원 (입력 환율 기준)";
+ $("save").textContent=yen(excess);
+ const label={ok:"정상",warn:"주의",bad:"협상 권장"};
+ $("items").innerHTML=rows.map(r=>`<div class="item"><div><b>${r.name}</b> <span class="badge ${r.level}">${label[r.level]}</span><p>${r.msg}</p></div><div class="amt">${yen(r.amt)}</div></div>`).join("");
+ const asks=[];
+ if(rent>0&&v.broker>brokerStd)asks.push(`ご提示いただいた仲介手数料（${yen(v.broker)}）について確認させてください。宅建業法上の原則は賃料の0.5ヶ月分＋消費税と承知しておりますが、今回の金額となる経緯（媒介契約前の事前承諾の有無）をご説明いただけますでしょうか。0.5ヶ月分＋消費税へのご相談が可能かも合わせてお伺いできますと幸いです。`);
+ if(v.deposit>rent&&rent>0)asks.push(`敷金（${yen(v.deposit)}）について、賃料${(v.deposit/rent).toFixed(1)}ヶ月分となる理由と、退去時の精算条件を確認させてください。`);
+ if(v.keymoney>rent&&rent>0)asks.push(`礼金（${yen(v.keymoney)}）について、減額のご相談は可能でしょうか。`);
+ if(v.guarantee>base*.5)asks.push(`保証料（${yen(v.guarantee)}）の料率の根拠と、更新時の追加費用を確認させてください。`);
+ if(v.option>0)asks.push(`お見積書に記載の任意オプション（消臭・抗菌施工／24時間サポート等、合計${yen(v.option)}）は任意でしょうか。もし可能であれば、こちらを外した条件でお見積りを再作成いただけますでしょうか。`);
+ if(v.insurance>25000||v.key>22000)asks.push(`火災保険（${yen(v.insurance)}）について、同等補償の個人加入（持ち込み）は可能でしょうか。また、鍵交換費用（${yen(v.key)}）は必須か、貸主様ご負担での相談余地があるか確認させてください。`);
+ if(!asks.length)asks.push("初期費用の内訳について、任意の項目があれば教えてください。");
+ $("nego").value=`お世話になっております。初期費用の見積もりについて確認させてください。
+${asks.map(a=>"・"+a).join("\n")}\nお手数ですが、ご確認よろしくお願いいたします。`;
+ $("result").scrollIntoView({behavior:"smooth"});
+}
+async function copyNego(){try{await navigator.clipboard.writeText($("nego").value);}catch(e){const t=$("nego");t.focus();t.select();document.execCommand("copy");}alert("복사했어요. 부동산 메일·LINE에 붙여넣으세요.");}
+function saveImage(){
+ if(!last)return;const c=document.createElement("canvas");c.width=900;c.height=560;const x=c.getContext("2d");
+ x.fillStyle="#2457e6";x.fillRect(0,0,900,560);x.fillStyle="#fff";
+ x.font="700 34px sans-serif";x.fillText("일본 월세 초기비용 체크",56,84);
+ x.font="900 76px sans-serif";x.fillText(yen(last.total),56,190);
+ x.font="400 30px sans-serif";
+ x.fillText("약 "+Math.round(last.total*last.v.rate/100).toLocaleString("ko-KR")+"원"+(last.v.rent+last.v.mgmt>0?" · 월세+관리비 "+(last.total/(last.v.rent+last.v.mgmt)).toFixed(1)+"개월분":""),56,238);x.fillText("예상 절약 가능 금액 "+yen(last.excess),56,292);
+ x.fillText(last.bad?`협상 권장 ${last.bad}건 · 주의 ${last.warn}건`:last.warn?`주의 ${last.warn}건`:"정상 범위",56,348);
+ x.font="400 24px sans-serif";x.fillText("일반 시세 기준 참고 도구 · 계약 전 견적서 확인 필수",56,470);
+ const a=document.createElement("a");a.download="rent-check.png";a.href=c.toDataURL("image/png");a.click();
+}
+</script></body></html>
