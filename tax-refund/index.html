@@ -1,0 +1,24 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>일본 확정신고 환급 예상기</title><style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;background:#f4f6fb;color:#172033}main{max-width:760px;margin:auto;padding:20px 16px 48px}h1{font-size:28px;line-height:1.25;margin:12px 0 6px}.sub{color:#5b657a;margin:0 0 18px;line-height:1.55}.card{background:#fff;border:1px solid #e2e7f2;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 8px 28px #1b2a4a12}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.grid{grid-template-columns:1fr}}label{font-size:13px;font-weight:700;color:#3d4a63;display:block}small{display:block;font-weight:400;color:#7a8499;margin-top:2px}input,select{width:100%;margin-top:6px;padding:12px;border:1px solid #ccd5e6;border-radius:11px;font-size:17px;background:#fbfcff}button{border:0;border-radius:12px;padding:13px 16px;font-weight:800;font-size:15px;cursor:pointer}.primary{background:#2457e6;color:#fff;width:100%;margin-top:14px}.total{font-size:32px;font-weight:900}.badge{display:inline-block;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:800}.ok{background:#e6f7ec;color:#14743c}.warn{background:#fff3d6;color:#8a5a00}.bad{background:#ffe7e7;color:#b42318}.item{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #edf0f7}.item p{margin:3px 0 0;color:#68738a;font-size:13px;line-height:1.45}.amt{white-space:nowrap;font-weight:800}.note{font-size:12px;color:#7a8499;line-height:1.6}.slot{border:1.5px dashed #c6cfe2;border-radius:12px;padding:14px;color:#7a8499;text-align:center;font-size:13px}textarea{width:100%;min-height:130px;border:1px solid #ccd5e6;border-radius:12px;padding:12px;font:inherit;line-height:1.6;background:#fbfcff}.ghost{background:#edf1fb;color:#2457e6}</style></head><body><main><h1>일본 확정신고 환급 예상기</h1><p class="sub">세금 돌려받을 수 있는지 대략 계산해요.</p><section class="card"><div class="grid" id="fields"></div><button class="primary" onclick="calc()">환급 예상하기</button><p class="note">연말정산을 안 했거나, 중간에 그만뒀거나, 의료비가 많이 들었으면 확정신고로 세금을 돌려받을 수 있어요.</p></section>
+<section class="card" id="result" hidden><div id="verdict"></div><div class="total" id="total"></div><div id="items"></div></section>
+<section class="card"><h2>일본 생활 준비</h2><div class="slot">제휴 링크 자리 (해외송금 · eSIM) — 반응 확인 후 연결 예정</div></section><p class="note">일반 기준 참고 도구예요. 회사·지역·계약 조건에 따라 달라질 수 있으니 최종 확인은 회사·부동산·기관에 직접 하세요.</p></main><script>const F=[["income","연수입 (엔)","급여 총액",3000000],["withheld","낸 소득세 (엔)","원천징수표의 源泉徴収税額",80000],["medical","의료비 (엔)","1년 병원·약값 합계",0],["insurance","생명보험료 (엔)","1년 납입액",0]];
+const $=id=>document.getElementById(id);
+$("fields").innerHTML=F.map(([id,l,h,v])=>`<label>${l}<small>${h}</small><input id="${id}" type="number" inputmode="numeric" min="0" value="${v}"></label>`).join("");
+const yen=n=>"¥"+Math.round(n).toLocaleString("ja-JP");
+function deduction(i){if(i<=1625000)return 550000;if(i<=1800000)return i*0.4-100000;if(i<=3600000)return i*0.3+80000;if(i<=6600000)return i*0.2+440000;if(i<=8500000)return i*0.1+1100000;return 1950000;}
+function taxRate(t){const table=[[1950000,0.05,0],[3300000,0.10,97500],[6950000,0.20,427500],[9000000,0.23,636000],[18000000,0.33,1536000],[40000000,0.40,2796000],[1e12,0.45,4796000]];
+for(const [lim,r,d] of table){if(t<=lim)return t*r-d;}return 0;}
+function calc(){const v={};F.forEach(([id])=>v[id]=Math.max(0,+$(id).value||0));
+const medDed=Math.max(0,v.medical-100000);
+const insDed=Math.min(40000,v.insurance>80000?40000:v.insurance>40000?v.insurance/2+20000:v.insurance);
+const taxable=Math.max(0,v.income-deduction(v.income)-480000-medDed-insDed);
+const tax=taxRate(taxable)*1.021;
+const refund=v.withheld-tax;
+$("result").hidden=false;
+$("verdict").innerHTML=refund>0?'<span class="badge ok">환급 가능성 있음</span>':'<span class="badge warn">추가 납부 가능성</span>';
+$("total").textContent=(refund>=0?"환급 예상 ":"추가 납부 예상 ")+yen(Math.abs(refund));
+$("items").innerHTML=[
+["과세 대상 소득",yen(taxable),"급여소득공제·기초공제·의료비·보험료 공제 반영 (사회보험료 공제 미반영이라 실제 환급은 더 클 수 있어요)"],
+["본래 낼 세금",yen(tax),"복흥특별소득세 2.1% 포함"],
+["이미 낸 세금",yen(v.withheld),"원천징수된 금액"]]
+.map(([n,a,m])=>`<div class="item"><div><b>${n}</b><p>${m}</p></div><div class="amt">${a}</div></div>`).join("");
+$("result").scrollIntoView({behavior:"smooth"});}</script></body></html>

@@ -1,0 +1,18 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>일본 연차 계산기</title><style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;background:#f4f6fb;color:#172033}main{max-width:760px;margin:auto;padding:20px 16px 48px}h1{font-size:28px;line-height:1.25;margin:12px 0 6px}.sub{color:#5b657a;margin:0 0 18px;line-height:1.55}.card{background:#fff;border:1px solid #e2e7f2;border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 8px 28px #1b2a4a12}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:560px){.grid{grid-template-columns:1fr}}label{font-size:13px;font-weight:700;color:#3d4a63;display:block}small{display:block;font-weight:400;color:#7a8499;margin-top:2px}input,select{width:100%;margin-top:6px;padding:12px;border:1px solid #ccd5e6;border-radius:11px;font-size:17px;background:#fbfcff}button{border:0;border-radius:12px;padding:13px 16px;font-weight:800;font-size:15px;cursor:pointer}.primary{background:#2457e6;color:#fff;width:100%;margin-top:14px}.total{font-size:32px;font-weight:900}.badge{display:inline-block;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:800}.ok{background:#e6f7ec;color:#14743c}.warn{background:#fff3d6;color:#8a5a00}.bad{background:#ffe7e7;color:#b42318}.item{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #edf0f7}.item p{margin:3px 0 0;color:#68738a;font-size:13px;line-height:1.45}.amt{white-space:nowrap;font-weight:800}.note{font-size:12px;color:#7a8499;line-height:1.6}.slot{border:1.5px dashed #c6cfe2;border-radius:12px;padding:14px;color:#7a8499;text-align:center;font-size:13px}textarea{width:100%;min-height:130px;border:1px solid #ccd5e6;border-radius:12px;padding:12px;font:inherit;line-height:1.6;background:#fbfcff}.ghost{background:#edf1fb;color:#2457e6}</style></head><body><main><h1>일본 연차 계산기</h1><p class="sub">내 연차가 며칠인지, 몇 일 남았는지 계산해요.</p><section class="card"><div class="grid" id="fields"></div><button class="primary" onclick="calc()">연차 계산하기</button><p class="note">입사 후 6개월부터 연차가 생겨요. 주 5일 근무 기준이에요.</p></section>
+<section class="card" id="result" hidden><div id="verdict"></div><div class="total" id="total"></div><div id="items"></div></section>
+<section class="card"><h2>일본 직장 생활</h2><div class="slot">제휴 링크 자리 (일본 생활 · 여행) — 반응 확인 후 연결 예정</div></section><p class="note">일반 기준 참고 도구예요. 회사·지역·계약 조건에 따라 달라질 수 있으니 최종 확인은 회사·부동산·기관에 직접 하세요.</p></main><script>const F=[["years","근속 기간 (년)","입사 후 지난 기간",1],["used","이미 쓴 연차 (일)","올해 쓴 날수",0]];
+const $=id=>document.getElementById(id);
+$("fields").innerHTML=F.map(([id,l,h,v])=>`<label>${l}<small>${h}</small><input id="${id}" type="number" inputmode="decimal" min="0" step="0.5" value="${v}"></label>`).join("");
+function calc(){const v={};F.forEach(([id])=>v[id]=Math.max(0,+$(id).value||0));
+const table=[[0.5,10],[1.5,11],[2.5,12],[3.5,14],[4.5,16],[5.5,18],[6.5,20]];
+let days=0;for(const [y,d] of table){if(v.years>=y)days=d;}
+const remain=Math.max(0,days-v.used);
+$("result").hidden=false;
+$("verdict").innerHTML=days>0?'<span class="badge ok">연차 발생</span>':'<span class="badge warn">아직 6개월 전</span>';
+$("total").textContent="남은 연차 "+remain+"일";
+$("items").innerHTML=[
+["올해 받는 연차",days+"일",`근속 ${v.years}년 기준 (주 5일 근무)`],
+["이미 쓴 연차",v.used+"일",""],
+["주의","2년이면 소멸","연차는 받은 지 2년 지나면 사라져요. 회사는 연 5일 이상 쓰게 해야 해요."]]
+.map(([n,a,m])=>`<div class="item"><div><b>${n}</b><p>${m}</p></div><div class="amt">${a}</div></div>`).join("");
+$("result").scrollIntoView({behavior:"smooth"});}</script></body></html>
